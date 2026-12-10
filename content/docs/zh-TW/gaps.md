@@ -15,7 +15,7 @@ description: "標準程式庫之外、一個真實程式會撞到的整層能力
 
 | 能力 | 現況 | 現在怎麼做 |
 |---|---|---|
-| SQL 存取（JDBC、連線池、ORM、migration） | **子集**：`java.sql` 形狀（`DriverManager`／`Connection`／`Statement`／`PreparedStatement`／`ResultSet`）接 SQLite，執行期以 `dlopen` 載入系統的 `libsqlite3.so.0`，不連結、不用標頭；載入不到（Windows 也走這條）就具名 `SQLException`。連線池、ORM、migration 沒有 | 直接用；要 Postgres／MySQL、連線池或 ORM 得自己寫，或透過 `ProcessBuilder` 呼叫 `psql` |
+| SQL 存取（JDBC、連線池、ORM、migration） | **子集**：`java.sql` 形狀（`DriverManager`／`Connection`／`Statement`／`PreparedStatement`／`ResultSet`）接 SQLite，執行期以 `dlopen` 載入系統的 `libsqlite3.so.0`，不連結、不用標頭；載入不到（Windows 也走這條）就具名 `SQLException`。連線池與 migration runner 有（`lib/72` 的 `SimplePool`／`Migrator`）；ORM 沒有 | 直接用；要 Postgres／MySQL、連線池或 ORM 得自己寫，或透過 `ProcessBuilder` 呼叫 `psql` |
 | XML、YAML、TOML、CSV | **有**（`lib/56`–`lib/59`）：四個讀寫器，各自拒絕未實作的建構，XML 的 `DOCTYPE` 是防 XXE 的具名拒絕 | 直接用；規範在[語言參考](/docs/language) §11 |
 | Java 序列化（`Serializable`／`ObjectStream`） | **沒有**，也不會加：那是把 JVM 的類別描述寫進位元組，與原生執行檔的模型不相容 | 自己的格式（JSON 綁定已經有）或 `DataOutputStream` 的明確格式 |
 | JAR、JDK 類別庫、JNI | **具名拒絕**。這是產品契約的取捨（沒有 JVM），不是待辦 | 原生互通用 C 的 `native` 方法，見[原生互通](/docs/native) |
@@ -29,7 +29,7 @@ description: "標準程式庫之外、一個真實程式會撞到的整層能力
 | 對稱式加密 | **有**：AES-128／192／256 於 ECB／CBC／CTR／GCM，PKCS#5 填充，GCM 的 tag 先驗過才回明文 |
 | 非對稱 | **有**：RSA PKCS#1 v1.5 的**驗證與簽章產生**（`Signature`，私鑰運算走 CRT）與 `Cipher` 的雙向運算；不做金鑰生成，金鑰由 DER 讀入 |
 | HMAC、CSPRNG | **有**：`Mac`（六種 Hmac*）、`SecureRandom`（`getrandom`／`/dev/urandom`／`BCryptGenRandom`，沒有來源時拋例外而不是回零） |
-| X.509 憑證解析、`KeyStore` | **解析有、`KeyStore` 沒有**：`CertificateFactory`／`X509Certificate`（`lib/64`）讀得出 subject／issuer、serial number、有效期、SAN 與 RSA 公開金鑰；沒有憑證鏈驗證、沒有 `KeyStore`。TLS 本身仍整包交給 OpenSSL |
+| X.509 憑證解析、`KeyStore` | **解析、驗證、鏈驗證與 JKS `KeyStore` 有**：`CertificateFactory`／`X509Certificate`（`lib/64`，含 `verify` 與 `validateChain`）、JKS 讀寫（`lib/71`，與 keytool 互通）；PKCS12 具名拒絕。TLS 本身仍整包交給 OpenSSL |
 
 ## 網路
 
@@ -37,9 +37,9 @@ description: "標準程式庫之外、一個真實程式會撞到的整層能力
 |---|---|
 | 同步 socket、TLS、HTTP/1.1 客戶端與伺服器、WebSocket | **有** |
 | 非阻塞 I/O 與 `Selector` | **有**（`java.nio` 的 heap `ByteBuffer`、三個 channel、`poll`／`WSAPoll` 的 selector） |
-| HTTP/2、HTTP/3、SSE | HTTP/2、HTTP/3 **沒有**；SSE **客戶端有**（`EventSource`，`lib/65`，逐事件增量解析，沒有自動重連） | HTTP/1.1 的 keep-alive、chunked 與 gzip 有；SSE 伺服器端自己寫 |
-| 非同步 channel、`FileChannel`、`Charset` | 非同步 channel **沒有**；`FileChannel` **有**（定位讀寫、`transferTo`，鎖定具名拒絕）；`Charset` **有**（`java.nio.charset`，六種標準編碼，`lib/63`） | 直接用前兩者；非同步檔案 I/O 自己用 `Thread` 包 `FileChannel` |
-| 執行緒池與同步器 | **有**：`Executors`、`CountDownLatch`、`Semaphore`、`CyclicBarrier`、`ReentrantLock`、`ReentrantReadWriteLock`、`Exchanger`、`Phaser`、`CompletionService`、`TimeUnit`、`ThreadFactory`、`CompletableFuture`（鏈、`allOf`／`anyOf`、`exceptionally`／`handle`、`orTimeout`／`completeOnTimeout`）、`Atomic*`、`AtomicIntegerFieldUpdater`／`AtomicLongFieldUpdater`／`AtomicReferenceFieldUpdater`、`ConcurrentHashMap`、`ForkJoinPool`／`ForkJoinTask`／`RecursiveTask`／`RecursiveAction`（join 會幫忙跑佇列裡的任務，單一 deque、沒有 work stealing）；`parallelStream()` 回的是循序 stream |
+| HTTP/2、HTTP/3、SSE | HTTP/2 **有子集**（`lib/73`：循序單流，h2c 與 TLS ALPN `h2`，無多路複用）；HTTP/3 **有**（`lib/74`：framing 與 QPACK over QUIC，transport 是 dlopen 的 ngtcp2，載入不到具名拒絕；無 0-RTT 與連線遷移）；SSE **客戶端有**（`EventSource`，`lib/65`，逐事件增量解析，沒有自動重連） | HTTP/1.1 的 keep-alive、chunked 與 gzip 有；SSE 伺服器端自己寫 |
+| 非同步 channel、`FileChannel`、`Charset` | 非同步 channel **有**（`lib/70`：handler 在 pool 執行緒上跑）；`FileChannel` **有**（定位讀寫、`transferTo`，鎖定具名拒絕）；`Charset` **有**（`java.nio.charset`，六種標準編碼，`lib/63`） | 直接用前兩者；非同步檔案 I/O 自己用 `Thread` 包 `FileChannel` |
+| 執行緒池與同步器 | **有**：`Executors`、`CountDownLatch`、`Semaphore`、`CyclicBarrier`、`ReentrantLock`、`ReentrantReadWriteLock`、`Exchanger`、`Phaser`、`CompletionService`、`TimeUnit`、`ThreadFactory`、`CompletableFuture`（鏈、`allOf`／`anyOf`、`exceptionally`／`handle`、`orTimeout`／`completeOnTimeout`）、`Atomic*`、`AtomicIntegerFieldUpdater`／`AtomicLongFieldUpdater`／`AtomicReferenceFieldUpdater`、`ConcurrentHashMap`、`ForkJoinPool`／`ForkJoinTask`／`RecursiveTask`／`RecursiveAction`（per-worker deque：擁有者取尾、竊取取頭，join 會幫忙跑佇列）；`parallelStream()`／`parallel()` 的終端操作走 common pool（`lib/22`、`t357`） |
 
 ## 文字、資料與地區
 
@@ -57,7 +57,7 @@ description: "標準程式庫之外、一個真實程式會撞到的整層能力
 |---|---|
 | 測試 | **有**：`teyru test`，見[測試規範](/docs/testing) |
 | 日誌 | **有**：`java.util.logging` 形狀（等級、handler、formatter、JSON 格式） |
-| 堆疊追蹤 | **有（有限）**：`Throwable.getStackTrace()`／`printStackTrace()` 在 throw 時捕獲位址，第一次讀時以 ELF symtab 解出類別與方法名（test `t351`）；沒有行號，frame 是 native 的，stripped 與非 Linux 平台是空 trace | 直接用；要行號只能靠 `-g` 的 DWARF 餵給外部工具 |
+| 堆疊追蹤 | **有（有限）**：`Throwable.getStackTrace()`／`printStackTrace()` 在 throw 時捕獲位址，第一次讀時以 ELF symtab 解出類別與方法名（test `t351`）；`-g` 建置有真實行號（DWARF，`#line` 已發出），非 `-g` 沒有行號；stripped 與非 Linux 平台是空 trace | 直接用；要行號只能靠 `-g` 的 DWARF 餵給外部工具 |
 | 指標、trace、profiler | **沒有內建**。`-g` 的 DWARF 讓 `perf` 之類的外部工具看得到原始碼行 |
 | 套件生態 | **有**：`teyru.mod` 與 `teyru get`（見[模組](/docs/modules)）；**沒有**一個公開的中央索引站，取用靠 import path |
 
