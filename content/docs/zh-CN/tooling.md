@@ -17,8 +17,8 @@ teyru fmt src/Main.teyru     # 输出到 stdout
 格式化是**幂等**的——`fmt(fmt(x)) == fmt(x)`，整个 `lib/` 与测试程序都在验证这一点。
 
 **注释会保留**：格式化器不是从语法树重新生成代码（那会丢掉注释，因为解析器不保留
-trivia），而是遍历词法单元并在原来的偏移重新插入注释。`lib/*.teyru` 的 4,189 条注释在
-格式化前后逐字节相同，这是测试的一部分。
+trivia），而是遍历词法单元并在原来的偏移重新插入注释。`lib/*.teyru` 的每一条注释在
+格式化前后逐字节相同，测试逐文件比对前后的注释清单。
 
 格式化不改变行为：同一个程序格式化前后编译出的可执行文件输出相同。
 
@@ -109,7 +109,7 @@ class CalculatorTest {
 | `assertNotEquals` | 与 `assertEquals` 相同的类型集合 |
 | `assertTrue`／`assertFalse`／`assertNull`／`assertNotNull` | 条件式 |
 | `assertSame`／`assertNotSame` | 引用同一性 |
-| `assertArrayEquals` | 八种元素类型，消息印出两边的数组（`Arrays.toString`） |
+| `assertArrayEquals` | 九种元素类型（八种原生类型加 `Object[]`），消息印出两边的数组（`Arrays.toString`） |
 | `assertThrows(Class, Runnable)` | 返回捕捉到的 `Throwable`，测试再对 `getMessage()` 断言 |
 | `assertDoesNotThrow(Runnable)` | `assertThrows` 的正面版本 |
 | `assertAll(Runnable...)` | 全部跑完再一起回報每一笔失败 |

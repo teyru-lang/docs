@@ -195,10 +195,11 @@ default back end.
 ### The platform layer
 
 Everything the runtime asks of the operating system is collected in
-`internal/runtime/src/tyrt_plat.h`: forty-two `typlat_*` functions grouped into time and CPU,
-mutexes, condition variables, threads, startup, sockets and files, implemented in two halves,
-`tyrt_plat_posix.c` and `tyrt_plat_win.c`. Only `tyrt.c`, `tyrt2.c`, `tyrt_thread.c`,
-`tyrt_net.c` and `tyrt_tls.c` call them (`tyrt_reflect.c` calls none). What is deliberately
+`internal/runtime/src/tyrt_plat.h`: fifty-seven `typlat_*` functions grouped into time and CPU,
+mutexes, condition variables, threads, startup, sockets, files and processes, implemented in
+two halves, `tyrt_plat_posix.c` and `tyrt_plat_win.c`. Only `tyrt.c`, `tyrt2.c`,
+`tyrt_thread.c`, `tyrt_net.c`, `tyrt_nio.c`, `tyrt_proc.c` and `tyrt_tls.c` call them
+(`tyrt_reflect.c` calls none). What is deliberately
 **not** abstracted is written in that header too: mingw's C library is POSIX-shaped, so
 `open`/`read`/`write`/`stat` are called straight from `tyrt_net.c`, and only the four things
 whose shape differs (open flags, `mkdir`'s arity, `mkdtemp`, the temporary directory) sit

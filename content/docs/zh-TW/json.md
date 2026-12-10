@@ -4,7 +4,8 @@ description: "Gson 形狀的樹狀 API，以及執行期讀取類別欄位的物
 ---
 
 Teyru 的 JSON 分成兩層：`lib/10_json.teyru` 是 Gson 的**樹狀 API**（純 Teyru，不需要
-編譯器配合），`lib/19_gson.teyru` 加上編譯器的**物件綁定**。
+編譯器配合），`lib/19_gson.teyru` 與 `lib/27_json_binding.teyru` 是**物件綁定**——執行期
+讀類別的欄位，跟 Gson 一樣。
 
 ## 樹狀 API（lib/10）
 
@@ -32,9 +33,11 @@ Teyru 的 JSON 分成兩層：`lib/10_json.teyru` 是 Gson 的**樹狀 API**（�
   （前者是後者的父類別，所以 catch 父類別的程式碼不受影響；指名
   `NumberFormatException` 的 catch 攔不到它們）。
 
-## 物件綁定（lib/19 加上編譯器）
+## 物件綁定（lib/19 與 lib/27）
 
-Gson 用反射把物件綁到 JSON。這裡**編譯器代勞**：
+Gson 用反射把物件綁到 JSON。這裡也是：`lib/27_json_binding.teyru` 用
+`java.lang.reflect`（`lib/26_reflect.teyru`）讀類別的欄位，所以編譯器沒看過被綁定的類別
+照樣綁得起來。
 
 ```teyru
 import teyru.*
@@ -55,15 +58,19 @@ Person p = gson.fromJson(json, Person.class)   // 不需要 cast
 String out = gson.toJson(p)
 ```
 
-編譯器看到 `fromJson(s, Person.class)` 就在 `Person` 上產生
-`__teyruJsonRead(JsonElement)` 與 `__teyruJsonWrite()`，並把呼叫改寫成它們。因此：
+`fromJson(s, Person.class)` 是 Gson 的 `<T> T fromJson(String, Class)`：`Class` 在這裡
+不是泛型，但回傳的是方法自己的型別參數，所以呼叫點拿到的就是目標類別。綁定在第一次
+用到某個類別時從類別本身建 reader／writer，每個 `Gson` 設定各留一份——排除修飾符、
+`@Expose`、版本範圍、命名政策與轉接器都從那份設定讀，所以同一個類別在兩個設定不同的
+`Gson` 底下可以綁出不同結果。因此：
 
-- **不需要 cast**：Gson 的 `<T> T fromJson(String, Class<T>)` 在 Teyru 無法表達
-  （`Class` 不是泛型），但改寫後的回傳型別就是目標類別本身。
-- **欄位型別沒有映射是編譯錯誤**（`TY-TYP-0110`；`List`／`Map` 這類 prelude 類別是
-  `TY-TYP-0108`），而不是執行期從反射轉接器深處拋出的 `IllegalArgumentException`。
-- 綁定是**依呼叫點產生**的：沒有用到就不產生，而且欄位清單是產生當下的（Lombok
-  產生的成員也在內）。
+- **不需要 cast**：`<T> T fromJson(String, Class)` 的型別參數由呼叫點決定，編譯器寫的
+  cast 就是那個型別。
+- **欄位型別沒有映射不是編譯錯誤**：讀到那個欄位時才失敗——不能綁的值丟
+  `JsonParseException`，建不出來的類別在建構時失敗。`TY-TYP-0108`／`TY-TYP-0110` 已經
+  移除。
+- **綁定跟著類別走，不跟著呼叫點走**：任何類別都能在執行期綁定，包含編譯器沒看過被
+  綁定的類別；欄位清單是讀類別當下的（Lombok 產生的成員也在內）。
 
 支援的欄位型別：`String`、`boolean`/`byte`/`short`/`char`/`int`/`long`/`float`/
 `double` 與其裝箱類別、enum（寫成常數名稱，讀回來比對名稱，與 Gson 相同；名字對不上
@@ -87,21 +94,17 @@ String out = gson.toJson(p)
 `@SerializedName` 的 `alternate`（多個名稱要用**重複標註**寫，第一個是寫出用的名字，
 其餘是讀入也接受的替代名）、`@JsonAdapter` 用**字串**命名轉接器類別。
 
-### 執行期回退表
+### 執行期綁定
 
-靜態型別是 `Object` 的參考（`gson.toJson(someObject)`）編譯器看不穿，這時走
-`JsonBinding` 這張表：每個產生過綁定的類別在自己的靜態初始化裡註冊reader／
-writer，查表用物件自己的類別——這正是 Gson 反射給的答案。
-
-`Object` 可以裝著程式裡的任何類別，所以**這種呼叫點一出現，編譯器就替程式宣告的
-每個類別都產生一份綁定**（介面、抽象類別、沒有無參數建構子又無法從 JSON 讀的
-類別除外；那些產生不出來的就不登記，執行期問到會說沒有綁定）。沒有這個呼叫點的
-程式仍然只為真正用到的類別產生綁定。
+靜態型別是 `Object` 的參考（`gson.toJson(someObject)`）不需要編譯器看穿：`toJson` 讀
+值自己的類別，`JsonBinding` 再從那個類別建（或取用）一份 writer——這正是 Gson 反射
+給的答案。沒有任何註冊表，也沒有「為整個程式產生綁定」這種事：問到哪個類別就綁哪個
+類別，用過的留在 `JsonBinding` 裡。
 
 ## 相關測試
 
 - `tests/programs/t93_json.teyru` — 樹狀 API：逸出、數字、pretty print、往返。
 - `tests/programs/t101_gson.teyru` — 物件綁定：巢狀類別、`@SerializedName`、
-  缺欄位、執行期回退表。
+  缺欄位、只透過 `Object` 傳遞的類別。
 - `tests/programs/t140_json_binding_edges.teyru` — 邊界：`char` 往返、`Object`
   欄位裡的樹、只透過 `Object` 傳遞的類別、enum 與未知的常數名稱。

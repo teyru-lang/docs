@@ -8,7 +8,9 @@ description: "Teyru 專案實際使用與散布的第三方元件，以及各自
 > 編譯器只用 Go 標準函式庫，`go.mod` 沒有任何外部模組依賴。產生執行檔會連結到的第三方程式碼
 > 有三處：POSIX 目標上的 OpenSSL（TLS，動態連結）、`windows/amd64` 目標上的 mingw-w64 執行期
 > （`-static`，靜態連結進產物），以及**主機自己**的 IANA tzdata（由主機散布，本專案不散布、
-> 不內建）。執行期本身（`internal/runtime/src`）與標準程式庫（`lib/*.teyru`）都是本專案的原創
+> 不內建）。另外有兩處是執行期以 `dlopen` 載入、由主機提供，本專案不連結也不散布的程式庫：
+> SQLite（`lib/69` 的 `java.sql` 底層）與 ngtcp2（`lib/74` 的 QUIC 底層）；載入不到就具名拒絕。
+> 執行期本身（`internal/runtime/src`）與標準程式庫（`lib/*.teyru`）都是本專案的原創
 > 程式碼。
 >
 > 這份清單不是靠人記住的：`scripts/check-notices.sh`（`make notices`）拿它對照編譯器倉庫——
@@ -54,6 +56,8 @@ Go 標準函式庫以 BSD 3-Clause 授權釋出，條文見
 | mingw-w64 執行期（crt 與 winpthreads） | `windows/amd64` 目標的 C 執行期與執行緒；那個目標用 `x86_64-w64-mingw32-gcc` 加上 `-static` 建置 | Zope Public License 2.1（`mingw64-crt` 套件附的 `COPYING`；同一個套件的 `DISCLAIMER.PD` 另外標明部分檔案為 public domain，實際檔案另有標成 BSD 或 LGPL 的部分） | **靜態連結進產物**，所以散布執行檔就是散布它 |
 | Microsoft C 執行期與 Windows 系統 DLL（`msvcrt.dll`、`KERNEL32.dll`、`WS2_32.dll`） | Windows 目標的 C 函式庫與 Winsock | Windows 的一部分 | 不散布；產物只有 import，載入時由系統提供 |
 | 主機的 IANA tzdata（TZif 檔） | `lib/46_timezone.teyru` 讀時區資料庫 | 由散布它的主機決定。本機（Fedora 44）的 `tzdata` 套件標為 `LicenseRef-Fedora-Public-Domain AND (GPL-2.0-only WITH ClassPath-exception-2.0)` | **不散布、不內建**；見下面〈tzdata〉 |
+| SQLite（`libsqlite3.so.0`） | `lib/69` 的 `java.sql` 子集（`tyrt_sqlite.c` 以 `dlopen` 載入，不連結、不用標頭） | Public Domain（SQLite 專案） | 不散布；載入不到就具名 `SQLException` |
+| ngtcp2 + libngtcp2_crypto-ossl | `lib/74` 的 HTTP/3 QUIC transport（`tyrt_quic.c` 以 `dlopen` 載入，不連結、不用標頭） | MIT（Copyright (c) 2016 ngtcp2 contributors） | 不散布；載入不到就具名 `IOException`；1.16 與 1.22 都可用 |
 
 ### OpenSSL
 
@@ -105,19 +109,24 @@ tzdata；其餘的區域在沒有 tzdata 的主機（Windows，或沒裝 tzdata 
 | Teyru 標準程式庫（`lib/*.teyru`） | 本專案原創，以 Teyru 撰寫 | 見 `LICENSE` |
 
 執行期不再逐檔列名，而是**按目錄宣告**，清單由 `scripts/check-notices.sh` 從目錄產生、也由
-同一個腳本核對（編譯器倉庫裡執行 `make notices`）。目前 11 個檔案：
+同一個腳本核對（編譯器倉庫裡執行 `make notices`）。目前 16 個檔案：
 
 - `tyrt.c`
 - `tyrt.h`
 - `tyrt2.c`
 - `tyrt_net.c`
 - `tyrt_net.h`
+- `tyrt_nio.c`
 - `tyrt_plat.h`
 - `tyrt_plat_posix.c`
 - `tyrt_plat_win.c`
+- `tyrt_proc.c`
+- `tyrt_quic.c`
 - `tyrt_reflect.c`
+- `tyrt_sqlite.c`
 - `tyrt_thread.c`
 - `tyrt_tls.c`
+- `tyrt_unicode.c`
 
 垃圾回收器、字串、陣列、例外與 box 類別都是本專案自行實作，沒有 Boehm GC、沒有 libgc、
 沒有 mimalloc 之類的配置器。執行期唯一的第三方程式碼是碰得到 TLS 時連結的 OpenSSL（見 §3），

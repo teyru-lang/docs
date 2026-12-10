@@ -10,8 +10,8 @@ description: "Teyru is an independently implemented programming language whose c
 The syntax will feel familiar to Java developers (classes, interfaces, generics, lambdas,
 exceptions, records, enums, annotations), but Teyru drops semicolons, adds native
 properties, and runs as **native machine code**: the compiler lowers the whole program to
-C and hands it to clang/LLVM (or gcc). The runtime is **8,524 lines** of C (the eight
-`.c` files under `internal/runtime/src`; 10,135 with the headers, by `wc -l`) — a
+C and hands it to clang/LLVM (or gcc). The runtime is **21,139 lines** of C (the thirteen
+`.c` files under `internal/runtime/src`; 23,474 with the headers, by `wc -l`) — a
 conservative mark-and-sweep collector, strings, arrays and exceptions — with no virtual
 machine of any kind.
 
@@ -251,7 +251,7 @@ its six rows (`bench_alloc` set aside -- see above, that row measures two things
 compiler can decide at compile time Teyru already decides;
 the gap that is left lives in the runtime's allocator and collector**. The short group's
 advantage is startup, not throughput. Every number is reproducible with
-`RUNS=5 JAVA=1 sh scripts/bench.sh`, which measures the seven programs, the 100 startups,
+`RUNS=5 JAVA=1 sh scripts/bench.sh`, which measures the eight programs, the 100 startups,
 the executable size and the peak RSS, best of five on the machine above.
 
 The size row measures a hello world, and its number is the one that will change when the
@@ -513,7 +513,7 @@ content:
 | `java.io` streams | `Reader`/`Writer`/`OutputStream`, `ByteArrayInputStream`/`ByteArrayOutputStream`, `DataInputStream`/`DataOutputStream` (`writeUTF`/`readUTF` are Java's modified UTF-8), `BufferedReader`, `PrintWriter` |
 | `java.util.HexFormat` | `of`/`ofDelimiter`, the `with*` mutators, `formatHex`/`parseHex`, `toHexDigits` and the digit classifications |
 | `java.util.Scanner` | Reads one `String`: `hasNext`/`next` with the int, long and double forms, plus `nextLine` |
-| `java.security`/`javax.crypto` | `MessageDigest`, `SecureRandom`, `Mac`, `Cipher` (AES in ECB/CBC/CTR/GCM and RSA PKCS#1), RSA `Signature` verification, `KeyFactory` (X.509/PKCS#8), all implemented in Teyru; plus `java.util.zip`'s `Checksum` and `CRC32` |
+| `java.security`/`javax.crypto` | `MessageDigest`, `SecureRandom`, `Mac`, `KeyGenerator`, `Cipher` (AES in ECB/CBC/CTR/GCM and RSA PKCS#1), `Signature` (RSASSA-PKCS1-v1_5 signing and verification), `KeyFactory` (X.509/PKCS#8), all implemented in Teyru; plus `java.util.zip`'s `Checksum` and `CRC32` |
 | `java.util.zip` | `Deflater`/`Inflater` (levels 0-9, zlib-wrapped or raw), `Adler32`, `GZIPOutputStream`/`GZIPInputStream`; RFC 1951 deflate is written in Teyru, and the web layer compresses responses with it |
 | `java.util.zip` archive | `ZipEntry`/`ZipOutputStream`/`ZipInputStream`/`ZipFile`; an archive written here is read by the JDK and by Info-ZIP's `unzip` |
 | `java.util.concurrent` | The executors (`Executors`/`Future`/`ThreadPool`/`CompletableFuture`) and the synchronizers (`CountDownLatch`, `Semaphore`, `CyclicBarrier`, `ReentrantLock`, `ReentrantReadWriteLock`, `Exchanger`, `AtomicInteger`/`AtomicLong`, `ConcurrentHashMap`); all monitors, nothing lock-free |
@@ -644,7 +644,7 @@ See [`docs/native.md`](/en/docs/native).
   is never indexed pays nothing). **`String.length()` counts `ulen`** (UTF-16 code units;
   `getBytes().length` is `blen`, and the two part company above U+007F); literals are static objects
   that never enter the heap.
-- **Arrays** are `tyarr { tyobj; len; data; esize; refs }` with the elements stored inline.
+- **Arrays** are `tyarr { tyobj; len; data; esize; refs; elemcls }` with the elements stored inline.
 
 ---
 
@@ -741,9 +741,9 @@ them first). It compiles for linux/amd64 only, and refuses every other target wi
 
 **The platform layer.** Everything the runtime asks of the operating system goes through
 `internal/runtime/src/tyrt_plat.h`: time and CPU, mutexes and condition variables, threads,
-startup, sockets and files — forty `typlat_*` functions, implemented in two halves,
-`tyrt_plat_posix.c` and `tyrt_plat_win.c`. Only `tyrt.c`/`tyrt2.c`/`tyrt_thread.c`/
-`tyrt_net.c`/`tyrt_tls.c` call them. (TLS is the one exception to this layer: it is written
+startup, sockets, files and processes — fifty-seven `typlat_*` functions, implemented in two
+halves, `tyrt_plat_posix.c` and `tyrt_plat_win.c`. Only `tyrt.c`/`tyrt2.c`/`tyrt_thread.c`/
+`tyrt_net.c`/`tyrt_nio.c`/`tyrt_proc.c`/`tyrt_tls.c` call them. (TLS is the one exception to this layer: it is written
 on OpenSSL, compiled and linked only when the program's reachable code can reach it, so a
 target without OpenSSL refuses it by name — see [docs/native.md](/en/docs/native).)
 
@@ -885,13 +885,15 @@ but nothing here can execute it, so that cell is ❌. W9 closed the two gaps tha
 renaming the compiler, and `resolveTarget` honours the caller's `--cc`, so the Apple rows no
 longer have to go around the target table.
 
-There is **no CI on a push or a pull request**: the gate for every change is those two
-commands, run on this machine by a person, which is why the numbers in these pages say how
-and where they were measured. `.github/workflows/release.yml` is this repository's **only**
-workflow and it runs when a release is published: it builds that tag, runs the whole suite
-against it and attaches the executables to the release, calling the same targets a person
-does (`make ci`, `make java-compat`, `make jdk-diff`, `make backend-matrix`, `make notices`,
-`tests/run.sh`). arm64 therefore no longer
+**There is CI on a push and on a pull request**: `.github/workflows/ci.yml` runs
+`go build ./...`, `go vet ./...` and the whole `go test ./...` on every push to `main` and
+every pull request, with a second job running the same suite through `tests/run.sh`. The
+numbers in these pages still say how and where they were measured, because the platform
+matrix (`make backend-matrix`, the JDK differential) runs on this machine.
+`.github/workflows/release.yml` runs only when a release is published: it builds that tag,
+runs the whole suite against it and attaches the executables to the release, calling the same
+targets a person does (`make ci`, `make java-compat`, `make jdk-diff`, `make backend-matrix`,
+`make notices`, `tests/run.sh`). arm64 therefore no longer
 stands at "implemented, nobody has run it" — it has been run, and the two macOS rows still
 stand there, and with no macOS machine they will stay that way.
 

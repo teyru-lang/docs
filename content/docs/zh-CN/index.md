@@ -9,8 +9,8 @@ description: "Teyru 是一门独立实现的编程语言：编译器完全用 Go
 
 Teyru 的语法对 Java 开发者非常熟悉（类、接口、泛型、lambda、异常、record、enum、annotation），
 但去掉了分号、加入了原生 property，并且以**原生机器码**运行：编译器把整个程序降级为 C，
-再交给 clang/LLVM（或 gcc）编译成可执行文件。运行时是 **8,524 行**的 C（`internal/runtime/src`
-的八个 `.c`；连头文件一起算是 10,135 行，`wc -l`），其中包含自己的垃圾回收器
+再交给 clang/LLVM（或 gcc）编译成可执行文件。运行时是 **21,139 行**的 C（`internal/runtime/src`
+的十三个 `.c`；连头文件一起算是 23,474 行，`wc -l`），其中包含自己的垃圾回收器
 （conservative mark-and-sweep）、字符串、数组与异常实现，没有任何虚拟机。
 
 ```
@@ -211,7 +211,7 @@ benchmark 交错跑二十轮，每个差异都在噪音内、checksum 全部相�
 一行都没赢（`bench_alloc` 那一行见上，它量的是两件事）——**编译期能拿到的 Teyru 都拿到了，
 剩下的差距在执行期的分配器与收集器**。
 短跑那一组的优势来自启动，不是吞吐；重现方式见 `RUNS=5 JAVA=1 sh scripts/bench.sh`，
-七支 benchmark 程序、启动 100 次、可执行文件大小与峰值内存都由这支脚本测量（取最佳，
+八支 benchmark 程序、启动 100 次、可执行文件大小与峰值内存都由这支脚本测量（取最佳，
 在上面那台机器上执行）。
 
 大小那一行量的是 hello world，而它的数字就是剪枝进了编译器之后才会变的那个：脚本量到的
@@ -467,7 +467,7 @@ Teyru main `0e8e592` 的 submodule 指标指到它）：`sh tests/run.sh java-co
 | `java.io` 数据流 | `Reader`／`Writer`／`OutputStream`、`ByteArrayInputStream`／`ByteArrayOutputStream`、`DataInputStream`／`DataOutputStream`（`writeUTF`／`readUTF` 是 Java 的 modified UTF-8）、`BufferedReader`、`PrintWriter` |
 | `java.util.HexFormat` | `of`／`ofDelimiter`、`with*`、`formatHex`／`parseHex`、`toHexDigits` 与位分类 |
 | `java.util.Scanner` | 读一个 `String`：`hasNext`／`next` 与整数、长整数、浮点的形式，加上 `nextLine` |
-| `java.security`／`javax.crypto` | `MessageDigest`、`SecureRandom`、`Mac`、`Cipher`（AES 于 ECB／CBC／CTR／GCM 与 RSA PKCS#1）、`Signature` 验证、`KeyFactory`（X.509／PKCS#8），全部以 Teyru 实现；加上 `java.util.zip` 形状的 `Checksum` 与 `CRC32` |
+| `java.security`／`javax.crypto` | `MessageDigest`、`SecureRandom`、`Mac`、`KeyGenerator`、`Cipher`（AES 于 ECB／CBC／CTR／GCM 与 RSA PKCS#1）、`Signature`（RSASSA-PKCS1-v1_5 的签名与验证）、`KeyFactory`（X.509／PKCS#8），全部以 Teyru 实现；加上 `java.util.zip` 形状的 `Checksum` 与 `CRC32` |
 | `java.util.zip` | `Deflater`／`Inflater`（level 0–9、zlib 包装或 raw）、`Adler32`、`GZIPOutputStream`／`GZIPInputStream`；RFC 1951 的 deflate 以 Teyru 编写，web 层用它压缩响应 |
 | `java.util.zip` 归档 | `ZipEntry`／`ZipOutputStream`／`ZipInputStream`／`ZipFile`；这里写出来的归档，JDK 与 Info-ZIP 的 `unzip` 都读得开 |
 | `java.util.concurrent` | 执行器（`Executors`／`Future`／`ThreadPool`／`CompletableFuture`）与同步器（`CountDownLatch`、`Semaphore`、`CyclicBarrier`、`ReentrantLock`、`ReentrantReadWriteLock`、`Exchanger`、`AtomicInteger`／`AtomicLong`、`ConcurrentHashMap`）；全部是监视器，不是 lock-free |
@@ -582,7 +582,7 @@ teyru build --native impl.c program.teyru            # 一起编译
   首次用到才建，所以没有索引过的字符串不必付这个成本）。**`String.length()` 数的是 `ulen`**
   （UTF-16 code unit；`getBytes().length` 才是 `blen` 的字节数，两者在 U+007F 以上分开）；
   字面量是静态对象，不经过 GC。
-- **数组**：`tyarr { tyobj; len; data; esize; refs }`，元素内嵌在对象后方。
+- **数组**：`tyarr { tyobj; len; data; esize; refs; elemcls }`，元素内嵌在对象后方。
 
 ---
 
@@ -669,9 +669,10 @@ teyru help                                     帮助
 `TY-INT-0101` 拒绝。
 
 **平台层。** 运行期对操作系统的调用都走 `internal/runtime/src/tyrt_plat.h`：
-时间与 CPU、mutex 与 condition variable、线程、启动、socket、文件，共四十个
+时间与 CPU、mutex 与 condition variable、线程、启动、socket、文件与子进程，共五十七个
 `typlat_*` 函数，实现分成 `tyrt_plat_posix.c` 与 `tyrt_plat_win.c` 两半，
-只有 `tyrt.c`／`tyrt2.c`／`tyrt_thread.c`／`tyrt_net.c`／`tyrt_tls.c` 会调用它们。
+只有 `tyrt.c`／`tyrt2.c`／`tyrt_thread.c`／`tyrt_net.c`／`tyrt_nio.c`／`tyrt_proc.c`／
+`tyrt_tls.c` 会调用它们。
 （TLS 是这一层唯一的例外：它写在 OpenSSL 上，只有程序的可达代码碰得到它时才会被
 编译与链接，所以没有 OpenSSL 的目标对它是具名拒绝——见 [docs/native.md](/zh-CN/docs/native)。）
 
@@ -754,12 +755,13 @@ mingw-w64 没有它、macOS 出的是 SecureTransport，所以碰得到 TLS 的�
 
 这张表**不是「每一列都跑过」的承诺**。今天缺的那一格只有 macOS 的**运行**：它编得出来（`--cc` 指到一个跑在这里、目标是 macOS 的编译器），但没有 macOS 能运行它，所以那一格是 ❌。W9 收掉了两个「还没解的空隙」：`tests/run.sh` 与 `go test` 读 `TEYRU_TARGET`，目标不必再靠替换编译器名字；`resolveTarget` 也接受调用端给的 `--cc`，所以 Apple 那两列不必再绕过目标表。
 
-**push 与 PR 上没有 CI**：每次改动的关卡就是上面那两条指令，在这台机器上由人跑，所以
-文档里的数字都写着它是怎么量、在哪里量的。`.github/workflows/release.yml` 是这个仓库
-**唯一**的工作流，只在发布 release 时跑：它构建那个 tag、对它跑整套测试、把可执行文件附到
-release 上，跑的与人跑的是同一组（`make ci`、`make java-compat`、`make jdk-diff`、
-`make backend-matrix`、`make notices`、
-`tests/run.sh`），push 与 PR 都不会触发它。arm64 因此不再停在「实现了、没有任何人跑过」
+**push 与 PR 上有 CI**：`.github/workflows/ci.yml` 在每次推送到 `main` 与每个 pull
+request 上跑 `go build ./...`、`go vet ./...` 与整套 `go test ./...`，第二个 job 用
+`tests/run.sh` 再跑一次。文档里的数字仍然写着它是怎么量、在哪里量的，因为平台矩阵
+（`make backend-matrix`、JDK 差分）是在这台机器上跑的。`.github/workflows/release.yml`
+只在发布 release 时跑：它构建那个 tag、对它跑整套测试、把可执行文件附到 release 上，跑的
+与人跑的是同一组（`make ci`、`make java-compat`、`make jdk-diff`、
+`make backend-matrix`、`make notices`、`tests/run.sh`）。arm64 因此不再停在「实现了、没有任何人跑过」
 ——它是被跑过的（数字与做法见上表）；macOS 那两列仍然没有，而且只要没有一台 macOS，它们
 就会一直是这样。
 

@@ -8,7 +8,9 @@ description: "Teyru 项目实际使用与分发的第三方组件，以及各自
 > 编译器只用 Go 标准库，`go.mod` 没有任何外部模块依赖。生成的可执行文件会链接到的第三方
 > 代码有三处：POSIX 目标上的 OpenSSL（TLS，动态链接）、`windows/amd64` 目标上的 mingw-w64
 > 运行时（`-static`，静态链接进产物），以及**主机自己**的 IANA tzdata（由主机分发，本项目
-> 不分发、不内建）。运行时本身（`internal/runtime/src`）与标准库（`lib/*.teyru`）都是本项目的
+> 不分发、不内建）。另外有两处是运行期以 `dlopen` 载入、由主机提供，本项目不链接也不分发的库：
+> SQLite（`lib/69` 的 `java.sql` 底层）与 ngtcp2（`lib/74` 的 QUIC 底层）；载入不到就具名拒绝。
+> 运行时本身（`internal/runtime/src`）与标准库（`lib/*.teyru`）都是本项目的
 > 原创代码。
 >
 > 这份清单不是靠人记住的：`scripts/check-notices.sh`（`make notices`）拿它对照编译器仓库——
@@ -54,6 +56,8 @@ Go 标准库以 BSD 3-Clause 许可证发布，条款见
 | mingw-w64 运行时（crt 与 winpthreads） | `windows/amd64` 目标的 C 运行时与线程；那个目标用 `x86_64-w64-mingw32-gcc` 加上 `-static` 构建 | Zope Public License 2.1（`mingw64-crt` 包附带的 `COPYING`；同一个包的 `DISCLAIMER.PD` 另外标明部分文件为 public domain，实际文件另有标成 BSD 或 LGPL 的部分） | **静态链接进产物**，所以分发可执行文件就是分发它 |
 | Microsoft C 运行时与 Windows 系统 DLL（`msvcrt.dll`、`KERNEL32.dll`、`WS2_32.dll`） | Windows 目标的 C 函数库与 Winsock | Windows 的一部分 | 不分发；产物只有 import，加载时由系统提供 |
 | 主机的 IANA tzdata（TZif 文件） | `lib/46_timezone.teyru` 读时区数据库 | 由分发它的主机决定。本机（Fedora 44）的 `tzdata` 包标为 `LicenseRef-Fedora-Public-Domain AND (GPL-2.0-only WITH ClassPath-exception-2.0)` | **不分发、不内建**；见下面〈tzdata〉 |
+| SQLite（`libsqlite3.so.0`） | `lib/69` 的 `java.sql` 子集（`tyrt_sqlite.c` 以 `dlopen` 载入，不链接、不用头文件） | Public Domain（SQLite 项目） | 不分发；载入不到就具名 `SQLException` |
+| ngtcp2 + libngtcp2_crypto-ossl | `lib/74` 的 HTTP/3 QUIC transport（`tyrt_quic.c` 以 `dlopen` 载入，不链接、不用头文件） | MIT（Copyright (c) 2016 ngtcp2 contributors） | 不分发；载入不到就具名 `IOException`；1.16 与 1.22 都可用 |
 
 ### OpenSSL
 
@@ -105,19 +109,24 @@ tzdata；其余的区域在没有 tzdata 的主机（Windows，或没装 tzdata 
 | Teyru 标准库（`lib/*.teyru`） | 本项目原创，以 Teyru 编写 | 见 `LICENSE` |
 
 运行时不再逐文件列名，而是**按目录声明**，清单由 `scripts/check-notices.sh` 从目录生成、也由
-同一个脚本核对（编译器仓库里执行 `make notices`）。目前 11 个文件：
+同一个脚本核对（编译器仓库里执行 `make notices`）。目前 16 个文件：
 
 - `tyrt.c`
 - `tyrt.h`
 - `tyrt2.c`
 - `tyrt_net.c`
 - `tyrt_net.h`
+- `tyrt_nio.c`
 - `tyrt_plat.h`
 - `tyrt_plat_posix.c`
 - `tyrt_plat_win.c`
+- `tyrt_proc.c`
+- `tyrt_quic.c`
 - `tyrt_reflect.c`
+- `tyrt_sqlite.c`
 - `tyrt_thread.c`
 - `tyrt_tls.c`
+- `tyrt_unicode.c`
 
 垃圾回收器、字符串、数组、异常与 box 类都是本项目自行实现，没有 Boehm GC、没有 libgc、
 没有 mimalloc 之类的分配器。运行时唯一的第三方代码是碰得到 TLS 时链接的 OpenSSL（见 §3），

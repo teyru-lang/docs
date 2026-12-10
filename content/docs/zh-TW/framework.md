@@ -1,12 +1,12 @@
 ---
 title: "框架：Spring 形狀的容器與 web 層"
-description: "依賴注入與請求綁定都在編譯期做完，而不是像 Spring 那樣在啟動時用反射掃描。"
+description: "啟動時用反射讀類別做依賴注入與請求繫結；編譯器只負責列出 bean 清單。"
 ---
 
 `lib/17_container.teyru`、`lib/18_web.teyru` 加上 `internal/sema/framework*.go` 構成
 一個應用程式框架，介面照 Spring 抄，實作方式不同。
 
-## 為什麼不是反射
+## 反射在哪裡、不在哪裡
 
 Spring 在啟動時掃描 classpath、讀註解、用反射建立與注入 bean、把請求綁到方法。
 這裡的容器也讀註解、也用反射建立與注入（`lib/28_container_reflect.teyru`）——
@@ -24,9 +24,9 @@ Spring 在啟動時掃描 classpath、讀註解、用反射建立與注入 bean�
 | 執行期新增 bean | 可以 | 不行（清單來自編譯器） |
 | 啟動成本 | 掃描與反射 | 反射，沒有掃描 |
 
-代價是明確的：bean 清單在編譯期就固定，執行期加不了；而缺少 bean、兩個候選、
-相依成環這些錯誤也從編譯錯誤變成 `refresh()` 時的例外——那是 Spring 的取捨，也是
-改用反射之後換到的東西。
+代價是明確的：bean 清單在編譯期就固定，執行期加不了；其餘每一件事都是啟動時從類別
+本身讀出來的，所以缺少 bean、兩個候選、相依成環都在 `refresh()` 時失敗——與 Spring
+失敗在同一個地方。
 
 ## 容器
 
@@ -78,8 +78,10 @@ class Main {
 
 Spring 4.3 起的規則：只有一個建構子就用它，否則找標了 `@Autowired` 的，否則用無參
 的那個。被選上的建構子，每個參數都要自己標 `@Autowired`（或 `@Value`）才會被注入：
-沒標的參數不會被填，產生的工廠就用少掉的引數呼叫它，編譯以 `TY-TYP-0072` 失敗。
-標了多個 `@Autowired`，或都沒有而有多個又沒有無參建構子時，是 `TY-TYP-0105`。
+沒標的參數不會被填，`refresh()` 時以 `parameter 0 of X is neither @Value nor
+@Autowired` 停下來。標了多個 `@Autowired`，或都沒有而有多個又沒有無參建構子時，是
+`refresh()` 時的 `IllegalStateException`（`two constructors of X are annotated
+@Autowired`／`X has N constructors and none is annotated @Autowired`）。
 
 ### 生命週期
 
@@ -90,8 +92,9 @@ Spring 4.3 起的規則：只有一個建構子就用它，否則找標了 `@Aut
 發現，所以 `TY-TYP-0103` 已經移除）。bean 的建立是遞迴的：要 A 就先建它需要的 B，
 `creating` 旗標擋住環。
 
-`@PostConstruct` 由產生的注入器在注入完成後呼叫。`@PreDestroy` 已宣告但**沒有**
-執行——Teyru 沒有行程關閉鉤子，容器也沒有 `close()`。
+`@PostConstruct` 由注入器在注入完成後呼叫。`@PreDestroy` 的方法在 `ctx.close()`
+執行——`ApplicationContext.close()` 依建立的相反順序銷毀 singleton，每個 bean 的
+`@PreDestroy` 方法在銷毀時跑。Teyru 沒有行程關閉鉤子，所以沒呼叫 `close()` 就不會跑。
 
 ## Web 層
 
@@ -132,10 +135,10 @@ class PetController {
 `Integer.parseInt`）。
 
 **請求主體**：`@RequestBody` 的參數是 `String` 時拿到原樣的主體（想自己看的
-payload 就是這樣接），是類別或 record 時由**編譯器為該型別產生的 Gson 綁定**解析
-——Spring 依 `Content-Type` 挑訊息轉換器，這裡型別在編譯期就知道了，轉換器就是那
-個綁定。解析失敗丟的是同一個 `JsonSyntaxException`。沒有 JSON 映射的型別是編譯
-錯誤，不是第一次請求時的例外。
+payload 就是這樣接），是類別或 record 時由**執行期的 Gson 綁定**（`JsonBinding`，
+讀參數宣告的類別欄位）解析——Spring 依 `Content-Type` 挑訊息轉換器，這裡型別就是
+參數宣告的那個類別，轉換器就是那個綁定。解析失敗丟的是同一個
+`JsonSyntaxException`；沒有 JSON 映射的型別在讀取時失敗，是例外而不是編譯錯誤。
 
 **回應**：回傳 `HttpResponse` 就完全自己決定；回傳 `String` 是 `text/plain`；回傳
 `void` 是空主體；其他一律由 Gson 綁定寫成 `application/json`（見 `docs/json.md`）
@@ -169,8 +172,9 @@ enum 參數與回傳值、`defaultValue`。
 檔案在設定時就讀取與檢查，所以用不了的憑證在這裡失敗——程式還說得出哪裡錯——而不是
 讓每一個進來的客戶端失敗。自己建 `HttpServer` 的程式（下面〈伺服器跑在自己的執行緒
 上〉那一節、以及 `Application.boot` ＋ `routerFrom` 那條路）就是自己呼叫它；
-`Application.serve(ctx, port, idleMs)` 會讀上面那兩個屬性，有
-`server.ssl.certificate` 時自己呼叫 `ssl()`——`SpringApplication.run` 不會。
+`Application.serve(ctx, port, idleMs)` 與 `SpringApplication.run` 都經由
+`Application.configureServer` 讀上面那兩個屬性，有 `server.ssl.certificate` 時自己
+呼叫 `ssl()`。
 
 這一層是 OpenSSL，所以只有 POSIX 的目標有；windows 與 macOS 是具名拒絕，而且在寫出
 任何輸出檔之前（見 [docs/native.md](/docs/native)），不碰 TLS 的程式則不會被連結
@@ -446,18 +450,20 @@ serving.join()
    就由接收執行緒直接回 503 並關閉（上面的〈並發模型〉）。這是刻意的界線：沒有上限的
    thread-per-connection 會讓一個客戶端決定這個行程要用多少執行緒。要服務更多連線就
    調高那兩個數字，代價是記憶體與排程。
-2. **沒有 HTTP/2，也沒有 HTTP/3。** 版本不是 1.0 或 1.1 一律 505；沒有 TLS 之上的
-   ALPN 協商，所以 HTTPS 也只講 HTTP/1.1。
+2. **web 層沒有 HTTP/2，也沒有 HTTP/3。** 版本不是 1.0 或 1.1 一律 505；沒有 TLS 之上的
+   ALPN 協商，所以 HTTPS 也只講 HTTP/1.1。（`lib/73` 與 `lib/74` 是另外的 HTTP/2 與
+   HTTP/3 型別，包含各自的伺服器，不接進這裡的 `HttpServer`。）
 3. **幾乎沒有內容協商。** 只看方法的宣告型別，不看 `Accept`；唯一的例外是
    `Accept-Encoding` 與 gzip——而且那要處理函式先把 `gzipBody` 打開。brotli、deflate
    等其他人編碼沒有。
 4. **會話活在行程裡。** 兩個行程後面接同一個服務時，請求要回到產生會話的那一個；
    會話 id 是 `java.util.Random` 的 128 位元，對單一伺服器夠用，不是密碼學來源。
-5. **沒有 SSE。** multipart 上傳與驗證註解都有了，見上面兩節；伺服器推送沒有。
+5. **web 層沒有 SSE 端點。** multipart 上傳與驗證註解都有了，見上面兩節；
+   `lib/65_sse.teyru` 另外提供 `EventSource` 客戶端與一次服務一條連線的
+   `SseServer`，但沒有接進 `HttpServer` 的路由。
 6. **沒有 `@Conditional`、`@Import`、`@Lazy`、AOP、交易**，也沒有
    `@ComponentScan` 的範圍控制：整個程式都是掃描範圍，因為編譯器看得見全部——要
    排除什麼，就不要標註它。
-7. **`SpringApplication.run` 不讀 `server.ssl.certificate`。** 讀那兩個屬性的是
-   `Application.serve`，它自己建伺服器；`SpringApplication.run` 也自己建一個，但沒有
-   那個分支。要用這個入口跑 HTTPS，得自己建 `HttpServer` 並呼叫 `ssl(cert, key)`
-   再自己服務，或改用 `Application.serve`。
+7. **`SpringApplication.run` 不呼叫 `ctx.close()`。** 伺服器停下來之後它就返回，
+   `@PreDestroy` 不會跑；要銷毀 bean 就在返回後自己呼叫 `ctx.close()`。
+   `Application.serve` 也不擁有 context，同一條規則。

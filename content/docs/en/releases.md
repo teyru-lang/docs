@@ -88,9 +88,9 @@ It is written before 0.4.0 is cut, so every item carries its status: **in main**
 reader can install today, and everything else names its pull request or work item. **What is still
 open is only what §3 and §5 list.**
 
-**This release is the first time the gates actually run.** `.github/workflows/release.yml` is this
-repository's **only** workflow and it runs when a release is published, so 0.4.0 is the **first**
-release that gives it something to do: it builds the tag, runs the whole suite, attaches the
+**This release is the first time the gates actually run.** `.github/workflows/release.yml` is the
+**release** workflow and it runs when a release is published (the push/pull-request `ci.yml` came
+later), so 0.4.0 is the **first** release that gives it something to do: it builds the tag, runs the whole suite, attaches the
 executables to the release, and calls six checks in order -- `make build`, `make ci`,
 `make java-compat`, `make jdk-diff`, `make backend-matrix`, `make notices`. The numbers on this page
 are those commands' output on that tag, and every row says how it was measured.
@@ -132,8 +132,8 @@ depending on the machine's tzdata layout**" rather than "a time zone defect was 
 - **Two diagnostic switches**: `TEYRU_GC_STRESS=N` (collect every Nth allocation) and
   `TEYRU_GCTRACE=1` (print the trigger, the pause and the heap size around every collection).
 - **`make ci` / `make jdk-diff` / `make notices`**: everything a CI job would run, run here by hand.
-  This repository has **one** workflow (`.github/workflows/release.yml`), and it calls them when a
-  release is published.
+  The release workflow (`.github/workflows/release.yml`) calls them when a release is published
+  (the push/pull-request `.github/workflows/ci.yml` came later).
 - **One process rule, because it happened**: a test pushed to main before the code it tests turns
   the whole gate red an hour later (that is what `t196_string_bytes` and `t180_http_gzip` did). The
   rule is now in the test repository's `README.md`: a test that arrives first carries a
@@ -429,8 +429,9 @@ copy them; it gives the direction:
   listed in `known-failures.txt`), 93 are refused by name, and 0 modules are rejected by clang.
   Lambdas and method references are no longer among the refusals; annotations on the program's own
   declaration are, first by count (38). The full breakdown is in [docs/index.md](/en/docs).
-- **CI.** There is no CI on a push or a pull request (the owner's decision): the gate is a person
-  running `make ci` on this machine, and the one workflow is the one that publishes a release.
+- **CI.** Publishing runs `release.yml`; pushes and pull requests run
+  `.github/workflows/ci.yml` (`go build`/`go vet`/`go test` plus `tests/run.sh`). 0.4.0 had no such
+  workflow, and the gate was a person running `make ci` on this machine.
 
 ## 5. What needs the owner
 

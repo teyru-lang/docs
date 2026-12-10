@@ -66,8 +66,9 @@ WebSocket 连接 `onClose` 的屏障，而 `onClose` 由服务线程交付、应
 这一页在 0.4.0 发布前写成，所以每一项都标了状态：**已合入 main** 的项目就是读者现在装得到的
 行为；其余附上 PR 或工作项。**还没收尾的只有 §3 与 §5 明列的那几项。**
 
-**这一版的关卡第一次真的跑起来。** `.github/workflows/release.yml` 是这个仓库**唯一**的工作流程，
-只在有 release 发布时运行，而 0.4.0 是**第一次**有 release 让它跑：它在 tag 上构建、跑整套测试、
+**这一版的关卡第一次真的跑起来。** `.github/workflows/release.yml` 是**发布用**的工作流程，
+只在有 release 发布时运行（push／PR 那条 `ci.yml` 是后来才加的），而 0.4.0 是**第一次**有
+release 让它跑：它在 tag 上构建、跑整套测试、
 把可执行文件附到 release 上，并依次调用六个检查——`make build`、`make ci`、`make java-compat`、
 `make jdk-diff`、`make backend-matrix`、`make notices`。这一页引用的数字就是那些指令在同一个 tag
 上的输出，每一行都注明它是怎么量的。
@@ -102,8 +103,9 @@ WebSocket 连接 `onClose` 的屏障，而 `onClose` 由服务线程交付、应
   与 JDK 的差异另外由 `tests/jdk-diff-allow.txt` 决定接受，平台差异由 `.skip` 文件决定。
 - **两个诊断开关**：`TEYRU_GC_STRESS=N`（每 N 次分配强制收集一次）、`TEYRU_GCTRACE=1`
   （每次收集打印触发原因、停顿时间与前后堆大小）。
-- **`make ci`／`make jdk-diff`／`make notices`**：一次 CI job 会跑的东西，在这里由人跑；这个
-  仓库**只有一个** workflow（`.github/workflows/release.yml`），在发布 release 时调用它们。
+- **`make ci`／`make jdk-diff`／`make notices`**：一次 CI job 会跑的东西，在这里由人跑；发布用
+  的 workflow（`.github/workflows/release.yml`）在发布 release 时调用它们（push／PR 上的
+  `.github/workflows/ci.yml` 是后来才加的）。
 - **一条流程规则，因为它真的发生过**：测试比它要验的代码先推上 main，会让整道关卡在一个
   小时后变红（`t196_string_bytes` 与 `t180_http_gzip` 就是这样）。规则现在写在测试仓库的
   `README.md`：先推的测试必须在同一个提交里带一条 `known-failures.txt` 条目，代码到了再把
@@ -351,8 +353,9 @@ GraalVM 的 `native-image` 对照**未测**（这台机器上没有 GraalVM）�
   （JDK 探针，列在 `known-failures.txt`）、93 支被具名拒绝、0 个模块 clang 不收；lambda 与
   方法引用现在不在拒绝名单里，排在最前面的是要靠注解的声明（38）。完整的拒绝分类见
   [docs/index.md](/zh-CN/docs) 的〈后端与平台〉。
-- **有 CI**。这个项目没有在 push 或 PR 上跑的 CI（owner 的决定），关卡是人在这台机器上跑
-  `make ci`；唯一的工作流是发布 release 时那一个。
+- **有 CI**。发布时跑的是 `release.yml`；push 与 PR 上另有 `.github/workflows/ci.yml` 跑
+  `go build`／`go vet`／`go test` 与 `tests/run.sh`。0.4.0 当时没有这一条，关卡是人在这台
+  机器上跑 `make ci`。
 
 ## 5. 需要 owner 操作或决定
 

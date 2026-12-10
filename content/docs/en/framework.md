@@ -1,6 +1,6 @@
 ---
 title: "Framework: a Spring-shaped container and web layer"
-description: "Dependency injection and request binding are both done at compile time, instead of scanning with reflection at startup the way Spring does."
+description: "Dependency injection and request binding read the class with reflection at startup; the compiler only writes down the bean list."
 ---
 
 `lib/17_container.teyru` and `lib/18_web.teyru`, together with
@@ -25,11 +25,12 @@ The differences between the two are concrete:
 | Missing bean | `NoSuchBeanDefinitionException`, at startup | `IllegalStateException`, at `refresh()` |
 | Circular dependency | `BeanCurrentlyInCreationException`, at startup | `IllegalStateException`, at `refresh()`, with the cycle in the message |
 | Adding a bean at runtime | Possible | Not possible: the list comes from the compiler |
-| Startup cost | Scanning and reflection | None — the registry is filled in by static initialization |
+| Startup cost | Scanning and reflection | Reflection, with no scanning |
 
-The trade-off is explicit: no runtime extension. The benefit is equally
-explicit: a whole class of errors moves from "only seen after deployment" to
-"doesn't compile".
+The trade-off is explicit: the bean list is fixed at compile time and cannot be
+extended at runtime. Everything else is read off the class at startup, so a
+missing bean, two candidates and a dependency cycle all fail at `refresh()` —
+the same place Spring fails.
 
 ## Container
 
@@ -82,10 +83,12 @@ class Main {
 The rule since Spring 4.3: if there is only one constructor, use it; otherwise
 find the one marked `@Autowired`; otherwise use the no-argument one. With the
 constructor that was chosen, every parameter must itself be marked `@Autowired`
-(or `@Value`) to be injected: an unmarked parameter is not filled in, the
-generated factory calls the constructor with the missing arguments, and the
-compile fails with `TY-TYP-0072`. If several are marked `@Autowired`, or none
-are and there are several with no no-argument constructor, it is `TY-TYP-0105`.
+(or `@Value`) to be injected: an unmarked parameter is not filled in, and
+`refresh()` stops with `parameter 0 of X is neither @Value nor @Autowired`. If
+several are marked `@Autowired`, or none are and there are several with no
+no-argument constructor, it is an `IllegalStateException` at `refresh()`
+(`two constructors of X are annotated @Autowired` / `X has N constructors and
+none is annotated @Autowired`).
 
 ### Lifecycle
 
@@ -97,9 +100,11 @@ candidates for one type and a dependency cycle all fail here, not at compile tim
 startup, which is why `TY-TYP-0103` was removed). Bean creation is recursive: to get A,
 the B it needs is built first, and the `creating` flag blocks cycles.
 
-`@PostConstruct` is called by the generated injector after injection completes.
-`@PreDestroy` is declared but **not** executed — Teyru has no process shutdown
-hook, and the container has no `close()`.
+`@PostConstruct` is called by the injector after injection completes.
+`@PreDestroy` methods run on `ctx.close()` — `ApplicationContext.close()`
+destroys the singletons in the reverse of the order they were created, and each
+bean's `@PreDestroy` method runs as it is destroyed. Teyru has no process
+shutdown hook, so without a call to `close()` they do not run.
 
 ## Web layer
 
@@ -142,12 +147,12 @@ parameters of type `int`, `long`, `double`, `float`, `short`, `byte`,
 
 **Request body**: when the `@RequestBody` parameter is a `String`, you get the
 body as-is (this is how you take a payload you want to inspect yourself); when
-it is a class or record, it is parsed by the **Gson binding the compiler
-generates for that type** — Spring picks a message converter based on
-`Content-Type`, whereas here the type is already known at compile time, and the
-converter is that binding. A failed parse throws the same
-`JsonSyntaxException`. A type with no JSON mapping is a compile error, not an
-exception on the first request.
+it is a class or record, it is parsed by the **runtime Gson binding**
+(`JsonBinding`, which reads the fields of the class the parameter declares) —
+Spring picks a message converter based on `Content-Type`, whereas here the type
+is the one the parameter declares, and the converter is that binding. A failed
+parse throws the same `JsonSyntaxException`; a type with no JSON mapping fails
+when it is read, as an exception rather than a compile error.
 
 **Response**: returning an `HttpResponse` decides everything yourself; returning a
 `String` is `text/plain`; returning `void` is an empty body; anything else is
@@ -188,8 +193,9 @@ checked at configuration time, so an unusable certificate fails there — where 
 still say what is wrong — rather than making every client that arrives fail. A program that
 builds its own `HttpServer` (the "The server on a thread of its own" section below, and the
 `Application.boot` + `routerFrom` path) calls it itself; `Application.serve(ctx, port, idleMs)`
-reads those two properties and calls `ssl()` itself when `server.ssl.certificate` is there —
-`SpringApplication.run` does not.
+and `SpringApplication.run` both read those two properties through
+`Application.configureServer` and call `ssl()` themselves when `server.ssl.certificate` is
+there.
 
 The layer is OpenSSL, so only POSIX targets have it; windows and macOS are a named refusal, and
 it comes before any output file is written (see [docs/native.md](/en/docs/native)), while a
@@ -512,8 +518,10 @@ thread, the main thread as the client, a round trip inside one program.
    thread-per-connection with no ceiling lets one client decide how many threads this process
    uses. Serving more connections means raising those two numbers, and paying for it in
    memory and scheduling.
-2. **No HTTP/2, and no HTTP/3.** A version that is not 1.0 or 1.1 is a 505; there is no ALPN
-   negotiation over TLS either, so HTTPS speaks HTTP/1.1 and nothing else.
+2. **The web layer has no HTTP/2 and no HTTP/3.** A version that is not 1.0 or 1.1 is a 505;
+   there is no ALPN negotiation over TLS either, so HTTPS speaks HTTP/1.1 and nothing else.
+   (`lib/73` and `lib/74` are separate HTTP/2 and HTTP/3 types, servers included, and are
+   not wired into this `HttpServer`.)
 3. **Almost no content negotiation.** Only the method's declared type is looked at, not
    `Accept`; the one exception is `Accept-Encoding` and gzip — and that needs the handler to
    turn `gzipBody` on first. brotli, deflate and the other codings are not there.
@@ -521,14 +529,15 @@ thread, the main thread as the client, a round trip inside one program.
    request has to come back to the one that made the session, and the id is 128
    bits of `java.util.Random` — enough for one server, not a cryptographic
    source.
-5. **No SSE.** Multipart uploads and validation annotations are both there, in
-   the two sections above; server push is not.
+5. **No SSE endpoint in the web layer.** Multipart uploads and validation
+   annotations are both there, in the two sections above; `lib/65_sse.teyru`
+   provides an `EventSource` client and a one-connection-at-a-time `SseServer`
+   separately, but they are not wired into the `HttpServer`'s routes.
 6. **No `@Conditional`, `@Import`, `@Lazy`, AOP or transactions**, and no scope
    control for `@ComponentScan`: the whole program is in scan scope, because the
    compiler sees everything — if you want to exclude something, just don't
    annotate it.
-7. **`SpringApplication.run` does not read `server.ssl.certificate`.** What reads
-   those two properties is `Application.serve`, which builds the server itself;
-   `SpringApplication.run` also builds one, but has no such branch. To serve HTTPS
-   from that entry point, build an `HttpServer` yourself, call `ssl(cert, key)` and
-   serve it yourself, or use `Application.serve` instead.
+7. **`SpringApplication.run` does not call `ctx.close()`.** It returns once the
+   server goes idle, so `@PreDestroy` does not run; call `ctx.close()` yourself
+   after it returns. `Application.serve` does not own the context either, and the
+   same rule applies.

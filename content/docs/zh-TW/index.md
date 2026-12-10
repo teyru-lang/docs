@@ -9,8 +9,8 @@ description: "編譯器完全用 Go 撰寫、直接產生原生執行檔的程�
 
 Teyru 的語法對 Java 開發者高度熟悉（類別、介面、泛型、lambda、例外、record、enum、annotation），
 但拿掉了分號、補上原生 property，並且用**原生機器碼**執行：編譯器把整個程式降成 C，
-再交給 clang/LLVM（或 gcc）編成執行檔。執行期是 **8,524 行**的 C（`internal/runtime/src`
-的八個 `.c`；連標頭一起算是 10,135 行，`wc -l`），裡頭有自己的垃圾回收器
+再交給 clang/LLVM（或 gcc）編成執行檔。執行期是 **21,139 行**的 C（`internal/runtime/src`
+的十三個 `.c`；連標頭一起算是 23,474 行，`wc -l`），裡頭有自己的垃圾回收器
 （conservative mark-and-sweep）、字串、陣列與例外實作，沒有任何虛擬機。
 
 ```
@@ -212,7 +212,7 @@ benchmark 交錯跑二十輪，每個差異都在噪音內、checksum 全部相�
 那個負載，而六列裡 Teyru 一列都沒贏（`bench_alloc` 那一列見上，它量的是兩件事）——**編譯期能
 拿到的東西 Teyru 都拿到了，剩下的差距
 在執行期的配置器與收集器**。短跑那一組的優勢來自啟動，不是吞吐；重現方式見
-`RUNS=5 JAVA=1 sh scripts/bench.sh`，七支 benchmark 程式、啟動 100 次、執行檔大小與
+`RUNS=5 JAVA=1 sh scripts/bench.sh`，八支 benchmark 程式、啟動 100 次、執行檔大小與
 尖峰記憶體都由這支腳本量測（取最佳，於上面那台機器上執行）。
 
 大小那一列量的是 hello world，而它的數字就是剪枝進了編譯器之後才會變的那一個：腳本量到
@@ -468,7 +468,7 @@ Teyru main 的 submodule 指標指到它）：`sh tests/run.sh java-compat` 在�
 | `java.io` 資料流 | `Reader`／`Writer`／`OutputStream`、`ByteArrayInputStream`／`ByteArrayOutputStream`、`DataInputStream`／`DataOutputStream`（`writeUTF`／`readUTF` 是 Java 的 modified UTF-8）、`BufferedReader`、`PrintWriter` |
 | `java.util.HexFormat` | `of`／`ofDelimiter`、`with*`、`formatHex`／`parseHex`、`toHexDigits` 與位數分類 |
 | `java.util.Scanner` | 讀一個 `String`：`hasNext`／`next` 與整數、長整數、浮點的形式，加上 `nextLine` |
-| `java.security`／`javax.crypto` | `MessageDigest`、`SecureRandom`、`Mac`、`Cipher`（AES 於 ECB／CBC／CTR／GCM 與 RSA PKCS#1）、`Signature` 驗證、`KeyFactory`（X.509／PKCS#8），全部以 Teyru 實作；加上 `java.util.zip` 形狀的 `Checksum` 與 `CRC32` |
+| `java.security`／`javax.crypto` | `MessageDigest`、`SecureRandom`、`Mac`、`KeyGenerator`、`Cipher`（AES 於 ECB／CBC／CTR／GCM 與 RSA PKCS#1）、`Signature`（RSASSA-PKCS1-v1_5 的簽名與驗證）、`KeyFactory`（X.509／PKCS#8），全部以 Teyru 實作；加上 `java.util.zip` 形狀的 `Checksum` 與 `CRC32` |
 | `java.util.zip` | `Deflater`／`Inflater`（level 0–9、zlib 包裝或 raw）、`Adler32`、`GZIPOutputStream`／`GZIPInputStream`；RFC 1951 的 deflate 以 Teyru 撰寫，web 層用它壓縮回應 |
 | `java.util.zip` 封存 | `ZipEntry`／`ZipOutputStream`／`ZipInputStream`／`ZipFile`；這裡寫出來的封存，JDK 與 Info-ZIP 的 `unzip` 都讀得開 |
 | `java.util.concurrent` | 執行器（`Executors`／`Future`／`ThreadPool`／`CompletableFuture`）與同步器（`CountDownLatch`、`Semaphore`、`CyclicBarrier`、`ReentrantLock`、`ReentrantReadWriteLock`、`Exchanger`、`AtomicInteger`／`AtomicLong`、`ConcurrentHashMap`）；全部是監視器，不是 lock-free |
@@ -583,7 +583,7 @@ teyru build --native impl.c program.teyru            # 一起編譯
   首次用到才建，所以沒有索引過的字串不必付這個成本）。**`String.length()` 數的是 `ulen`**
   （UTF-16 code unit；`getBytes().length` 才是 `blen` 的位元組數，兩者在 U+007F 以上分開）；
   字面值是靜態物件，不經 GC。
-- **陣列**：`tyarr { tyobj; len; data; esize; refs }`，元素內嵌在物件後方。
+- **陣列**：`tyarr { tyobj; len; data; esize; refs; elemcls }`，元素內嵌在物件後方。
 
 ---
 
@@ -670,9 +670,10 @@ teyru help                                     說明
 `TY-INT-0101` 拒絕。
 
 **平台層。** 執行期對作業系統的呼叫都走 `internal/runtime/src/tyrt_plat.h`：
-時間與 CPU、mutex 與 condition variable、執行緒、啟動、socket、檔案，共四十個
+時間與 CPU、mutex 與 condition variable、執行緒、啟動、socket、檔案與子行程，共五十七個
 `typlat_*` 函式，實作分成 `tyrt_plat_posix.c` 與 `tyrt_plat_win.c` 兩半，
-只有 `tyrt.c`／`tyrt2.c`／`tyrt_thread.c`／`tyrt_net.c`／`tyrt_tls.c` 會呼叫它們。
+只有 `tyrt.c`／`tyrt2.c`／`tyrt_thread.c`／`tyrt_net.c`／`tyrt_nio.c`／`tyrt_proc.c`／
+`tyrt_tls.c` 會呼叫它們。
 （TLS 是這一層唯一的例外：它寫在 OpenSSL 上，只有程式的可達程式碼碰得到它時才會被
 編譯與連結，所以沒有 OpenSSL 的目標對它是具名拒絕——見 [docs/native.md](/docs/native)。）
 
@@ -755,11 +756,13 @@ arm64 上是被量過的——`t163_https_roundtrip`、`t191_tls_keepalive` 與
 
 這張表**不是「每一列都跑過」的承諾**。今天缺的那一格只有 macOS 的**執行**：它編得出來（`--cc` 指到一個跑在這裡、目標是 macOS 的編譯器），但沒有 macOS 能執行它，所以那一格是 ❌。W9 收掉了兩個「還沒解的空隙」：`tests/run.sh` 與 `go test` 讀 `TEYRU_TARGET`，目標不必再靠替換編譯器名字；`resolveTarget` 也接受呼叫端給的 `--cc`，所以 Apple 那兩列不必再繞過目標表。
 
-**push 與 PR 上沒有 CI**：每次改動的關卡就是上面那兩道指令，在這台機器上由人跑，所以
-文件裡的數字都寫著它是怎麼量、在哪裡量的。`.github/workflows/release.yml` 是這個倉庫
-**唯一**的工作流程，只在發佈 release 時跑：它建置那個 tag、對它跑整套測試、把執行檔附到
-release 上，跑的內容與人跑的是同一組（`make ci`、`make java-compat`、`make jdk-diff`、
-`make backend-matrix`、`make notices`、`tests/run.sh`），push 與 PR 都不會觸發它。arm64 因此不再停在「實作了、沒有任何人跑過」
+**push 與 PR 上有 CI**：`.github/workflows/ci.yml` 在每次 push 到 `main` 與每個 pull
+request 上跑 `go build ./...`、`go vet ./...` 與整套 `go test ./...`，第二個 job 用
+`tests/run.sh` 再跑一次。文件裡的數字仍然寫著它是怎麼量、在哪裡量的，因為平台矩陣
+（`make backend-matrix`、JDK 差分）是在這台機器上跑的。`.github/workflows/release.yml`
+只在發佈 release 時跑：它建置那個 tag、對它跑整套測試、把執行檔附到 release 上，跑的
+內容與人跑的是同一組（`make ci`、`make java-compat`、`make jdk-diff`、
+`make backend-matrix`、`make notices`、`tests/run.sh`）。arm64 因此不再停在「實作了、沒有任何人跑過」
 ——它是被跑過的（數字與做法見上表）；macOS 那兩列仍然沒有，而且只要沒有一台 macOS，它們
 就會一直是這樣。
 

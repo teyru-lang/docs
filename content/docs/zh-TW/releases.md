@@ -65,8 +65,9 @@ windows/amd64、windows/arm64 六個執行檔。**「已發佈」仍然不等於
 這一頁在 0.4.0 發佈前寫成，所以每一項都標了狀態：**已合入 main** 的項目就是讀者現在裝得到
 的行為；其餘的附上 PR 或工作項。**還沒收尾的只有 §3 與 §5 明列的那幾項。**
 
-**這一版的關卡第一次真的跑起來。** `.github/workflows/release.yml` 是這個倉庫**唯一**的
-工作流程，只在有 release 發佈時跑，而 0.4.0 是**第一次**有 release 讓它跑：它在 tag 上
+**這一版的關卡第一次真的跑起來。** `.github/workflows/release.yml` 是**發佈用**的工作流程，
+只在有 release 發佈時跑（push／PR 那條 `ci.yml` 是後來才加的），而 0.4.0 是**第一次**有
+release 讓它跑：它在 tag 上
 建置、跑整套測試、把執行檔附上 release，並依序呼叫六個檢查——`make build`、`make ci`、
 `make java-compat`、`make jdk-diff`、`make backend-matrix`、`make notices`。這一頁引用的
 數字就是那些指令在同一個 tag 上的輸出，每一列都註明它是怎麼量的。
@@ -101,8 +102,9 @@ windows/amd64、windows/arm64 六個執行檔。**「已發佈」仍然不等於
   與 JDK 的差異另外由 `tests/jdk-diff-allow.txt` 決定接受，平台差異由 `.skip` 檔決定。
 - **兩個診斷開關**：`TEYRU_GC_STRESS=N`（每 N 次配置強制收集一次）、`TEYRU_GCTRACE=1`
   （每次收集印出觸發原因、停頓時間與前後堆積大小）。
-- **`make ci`／`make jdk-diff`／`make notices`**：一次 CI job 會跑的東西，在這裡由人跑；這個
-  倉庫**只有一個** workflow（`.github/workflows/release.yml`），在發佈 release 時呼叫它們。
+- **`make ci`／`make jdk-diff`／`make notices`**：一次 CI job 會跑的東西，在這裡由人跑；發佈
+  用的 workflow（`.github/workflows/release.yml`）在發佈 release 時呼叫它們（push／PR 上的
+  `.github/workflows/ci.yml` 是後來才加的）。
 - **一條流程規則，因為它真的發生過**：測試比它要驗的程式碼先推上 main，會讓整道關卡在一個
   小時後變紅（`t196_string_bytes` 與 `t180_http_gzip` 就是這樣）。規則現在寫在測試倉庫的
   `README.md`：先推的測試必須在同一個提交裡帶一條 `known-failures.txt` 條目，程式碼到了再
@@ -354,8 +356,9 @@ GraalVM 的 `native-image` 對照**未測**（這台機器上沒有 GraalVM）�
   （JDK 探針，列在 `known-failures.txt`）、93 支被具名拒絕、0 個模組 clang 不收；lambda 與
   方法參照現在不在拒絕名單裡，排在最前面的是要靠註解的宣告（38）。完整的拒絕分類見
   [docs/index.md](/docs) 的〈後端與平台〉。
-- **有 CI**。這個專案沒有在 push 或 PR 上跑的 CI（owner 的決定），關卡是人在這台機器上跑
-  `make ci`；唯一的工作流程是發佈 release 時那一個。
+- **有 CI**。發佈時跑的是 `release.yml`；push 與 PR 上另有 `.github/workflows/ci.yml` 跑
+  `go build`／`go vet`／`go test` 與 `tests/run.sh`。0.4.0 當時沒有這一條，關卡是人在這台
+  機器上跑 `make ci`。
 
 ## 5. 需要 owner 操作或決定
 

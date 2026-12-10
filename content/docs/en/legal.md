@@ -57,6 +57,8 @@ That is **dynamic** linking, so the executable does not contain libc's code.
 | mingw-w64 runtime (crt and winpthreads) | The C runtime and threads for the `windows/amd64` target, which builds with `x86_64-w64-mingw32-gcc` and `-static` | Zope Public License 2.1 (the `COPYING` shipped by the `mingw64-crt` package; the same package's `DISCLAIMER.PD` additionally marks parts as public domain, and individual files are marked BSD or LGPL) | **Statically linked into the artifact**, so distributing the executable distributes it |
 | Microsoft C runtime and Windows system DLLs (`msvcrt.dll`, `KERNEL32.dll`, `WS2_32.dll`) | The C library and Winsock for the Windows target | Part of Windows | Not distributed; the artifact only imports them, and the system provides them at load time |
 | The host's IANA tzdata (TZif files) | `lib/46_timezone.teyru` reads the time zone database | Decided by whoever distributes it. On this machine (Fedora 44) the `tzdata` package is marked `LicenseRef-Fedora-Public-Domain AND (GPL-2.0-only WITH ClassPath-exception-2.0)` | **Not distributed, not embedded**; see "tzdata" below |
+| SQLite (`libsqlite3.so.0`) | The `java.sql` subset in `lib/69` (`tyrt_sqlite.c` loads it with `dlopen`; no link, no headers) | Public Domain (the SQLite project) | Not distributed; a named `SQLException` when it cannot be loaded |
+| ngtcp2 + libngtcp2_crypto-ossl | The HTTP/3 QUIC transport in `lib/74` (`tyrt_quic.c` loads it with `dlopen`; no link, no headers) | MIT (Copyright (c) 2016 ngtcp2 contributors) | Not distributed; a named `IOException` when it cannot be loaded; both ngtcp2 1.16 and 1.22 work |
 
 ### OpenSSL
 
@@ -108,19 +110,24 @@ distribution's `tzdata` package); this project claims no rights over it and does
 | Teyru standard library (`lib/*.teyru`) | Original to this project, written in Teyru | See `LICENSE` |
 
 The runtime is no longer listed file by file: it is **declared by directory**, and the list is generated from the directory by
-`scripts/check-notices.sh` and checked by the same script (`make notices` in the compiler repository). There are eleven files:
+`scripts/check-notices.sh` and checked by the same script (`make notices` in the compiler repository). There are sixteen files:
 
 - `tyrt.c`
 - `tyrt.h`
 - `tyrt2.c`
 - `tyrt_net.c`
 - `tyrt_net.h`
+- `tyrt_nio.c`
 - `tyrt_plat.h`
 - `tyrt_plat_posix.c`
 - `tyrt_plat_win.c`
+- `tyrt_proc.c`
+- `tyrt_quic.c`
 - `tyrt_reflect.c`
+- `tyrt_sqlite.c`
 - `tyrt_thread.c`
 - `tyrt_tls.c`
+- `tyrt_unicode.c`
 
 The garbage collector, strings, arrays, exceptions and box classes are all implemented by this project itself: no Boehm GC, no
 libgc, no allocator such as mimalloc. The runtime's only third-party code is OpenSSL, linked when TLS is reachable (see §3);

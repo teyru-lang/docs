@@ -20,8 +20,8 @@ after commas, the brace stays on the declaration's line. Formatting is **idempot
 
 **Comments are preserved**: the formatter does not regenerate source from the syntax tree
 (that would drop comments, because the parser keeps no trivia); it walks the token stream and
-re-inserts comments at their original offsets. The 4,189 comments in `lib/*.teyru` are
-byte-identical before and after, and that is part of the test.
+re-inserts comments at their original offsets. Every comment in `lib/*.teyru` is
+byte-identical before and after, and the test compares each file's comment list.
 
 Formatting does not change behaviour: a program compiled before and after formatting produces
 the same output.

@@ -468,6 +468,7 @@ try {
 - `catch` 多型別用 `|`；`finally` 一定會執行（含 catch 內再拋出的情況）。
 - **checked exception 會被檢查**：呼叫宣告 `throws` 的方法或建構子、或 `throw` 一個 checked 例外時，它必須被外層的 `try` 捕捉，或在目前的方法上宣告（`TY-TYP-0122`）。標準庫自己的函式體目前豁免。
 - 未捕捉的例外會印出訊息並以狀態 1 結束。
+- `getStackTrace`／`printStackTrace`（`lib/06`、`lib/68`）從 C 呼叫堆疊還原：類別與方法名來自 ELF symtab，**檔案與行號只有在 `-g` 建構時**才有（產生的 C 的 `#line` 區域經 DWARF 解析回 `.teyru` 檔案與行）；沒有 debug 資訊時（包括被 strip 的 Linux 行程）`getFileName` 回答 null、`getLineNumber` 回答 -2，幀印成 `(Native Method)`，這是 JDK 對叫不出名字的幀的回答。
 
 ## 11. 標準程式庫
 
@@ -575,10 +576,10 @@ GC 是**合作式**停止世界，這是真正要知道的限制：安全點在�
 （`readLock()`／`writeLock()`，兩種模式都可重入，持有計數可查）、`Exchanger`、`Phaser`（可增減成員的屏障）、`invokeAll`／`invokeAny`、`CompletionService`（完成順序而非提交順序）、
 `TimeUnit`（七個單位與換算；API 本身仍收毫秒）、`ThreadFactory`、
 `AtomicIntegerFieldUpdater`／`AtomicLongFieldUpdater`／`AtomicReferenceFieldUpdater`
-（以宣告類別的 `Class` 物件當鎖，不是 CAS）與 `Lock` 介面、`ForkJoinPool`／`ForkJoinTask`／`RecursiveTask`／`RecursiveAction`（per-worker deque，竊取從頭、擁有者取尾，join 會幫忙跑佇列），再加上 `ExecutionException`、`CancellationException`、
+（以宣告類別的 `Class` 物件當鎖，不是 CAS）與 `Lock` 介面、`ForkJoinPool`／`ForkJoinTask`／`RecursiveTask`／`RecursiveAction`（per-worker deque，竊取從頭、擁有者取尾，join 會幫忙跑佇列；所有 deque 仍在同一個 pool 監視器下），再加上 `ExecutionException`、`CancellationException`、
 `RejectedExecutionException`、`BrokenBarrierException`、`CompletionException`、
 `TimeoutException`。`CompletableFuture` 的非同步工廠跑在自己的 **daemon** 執行緒上
-（Java 的跑在 daemon 的 common pool，這裡沒有共用池）；傳 `Executor` 的話就用呼叫者的，
+（Java 的跑在 daemon 的 common pool；這個執行期雖有 `ForkJoinPool.commonPool()`（daemon 執行緒，大小 2），`CompletableFuture` 的非同步工廠並不使用它）；傳 `Executor` 的話就用呼叫者的，
 它的存活期由呼叫者負責。任務在池裡的一條執行緒上跑，
 所以它的堆疊、配置與監視器都屬於那條執行緒；`submit` 回傳的 `Future.get()` 等它做完，
 失敗的任務以 `ExecutionException` 回報，cause 就是任務拋出的那個 throwable。
@@ -645,8 +646,7 @@ GC 是**合作式**停止世界，這是真正要知道的限制：安全點在�
 
 （原本寫在這裡的是「負 DST 時區的已知缺陷」，那個結論是錯的：錯的是測試，不是讀者。）
 
-**刻意沒有的東西**：`java.util.TimeZone` 是**決定不做**——這個標準程式庫的日期時間層
-整套是 java.time 的，沒有 `Date`／`Calendar` 給它服務，而它會被要的三件事
+**刻意沒有的東西**，以及後來補上的樣子：`java.util.TimeZone` 本來是**決定不做**（沒有 `Date`／`Calendar` 給它服務），但 `lib/78` 已補上 `Date`／`Calendar`／`GregorianCalendar` 與它需要的 `TimeZone` 切片；`lib/46` 這一層仍以 java.time 為主，而它會被要的三件事
 `getAvailableZoneIds`／`systemDefault`／`getOffset` 都在；規則的**物件**那一面
 （`ZoneOffsetTransitionRule` 與 `ZoneRules.getTransitionRules`）不需要，因為解析下來的
 POSIX 字串回答同樣的問題；`getDisplayName` 需要這個標準程式庫沒有的 CLDR 地區資料；
@@ -713,26 +713,31 @@ TLS」是由產生出來的 C 決定的：碰得到才編譯那個檔案、才�
 |---|---|---|
 | `java.time` | `lib/20` | `LocalDate`／`LocalTime`／`LocalDateTime`／`Instant`／`Duration`／`Period`／`DayOfWeek`／`Month`；曆法算在 epoch day 上；時區在 `lib/46`（見上面〈時區〉），而 `LocalDate.now()`／`LocalTime.now()`／`LocalDateTime.now()` 仍然把系統時鐘讀成 UTC——那是這個檔案剩下的一處偏差，分區的「現在」是 `ZonedDateTime.now()`。`LocalDate`、`Instant`、`Duration`、`DayOfWeek`／`Month` 的輸出與 JDK 逐位元組相同；四處不同：年份不補零也不加正號（`1-01-01`、`10000-01-01`，JDK 是 `0001-01-01`、`+10000-01-01`）、`LocalTime` 的 `plus*`／`minus*` 清掉奈秒（`00:00:00.000000001` 加一小時是 `01:00`）、`LocalDateTime` 的 `plusHours`／`plusMinutes`／`plusSeconds` 不跨日（`1899-01-01T23:00` 加 25 小時是 `1899-01-01T00:00`）、`Period.between` 與 `addTo`／`subtractFrom` 的算法與 JDK 不同（`2000-03-31` 到 `2000-04-30` 是 `P1M`，JDK 是 `P30D`） |
 | `java.io` | `lib/16` | `File`（`listFiles`）、`Path`／`Paths`、`Files`（`readString`／`writeString`／`readAllLines`／`exists`／`createDirectories`） |
-| `java.util.regex` | `lib/21` | `Pattern`／`Matcher`：回溯式比對。語法是 Java 的：字面值、字元類別（含範圍、`\d`／`\w`／`\s`、`\p{...}` 與 `&&` 交集）、量詞含佔有形式（`a*+`）、原子群組（`(?>...)`）、捕獲／非捕獲／**具名**群組、`|`、錨點（`^`／`$`／`\A`／`\z`／`\Z`／`\b`／`\B`）、前視與後視（各自可為否定）、反向參考（`\1` 與 `\k<name>`）、行內旗標 `(?i)`／`(?s)`／`(?m)`／`(?x)` 與其作用域形式 `(?i:...)`、跳脫 `\n`／`\t`／`\xHH`／`\x{...}`／`\uHHHH`／`\Q...\E`。`t325_regex_advanced` 與它的 `.java.ref` 是同一個程式，期望值由 OpenJDK 21 產生。**仍然拒絕的**（具名拒絕，不猜）：`\G`、`\R`、`\X`、`\h`／`\v`、POSIX 方括號類別 `[[:alpha:]]`、八進位跳脫 `\0`，以及 `\p{...}` 未實作的 script／block 名；`t329_regex_refusals` 逐條釘住這些訊息。`String.matches`／`replaceAll`／`replaceFirst`／`split` 就是這五個方法，不是另一套實作 |
+| `java.util.regex` | `lib/21` | `Pattern`／`Matcher`：回溯式比對。語法是 Java 的：字面值、字元類別（含範圍、`\d`／`\w`／`\s`、`\p{...}` 與 `&&` 交集）、量詞含佔有形式（`a*+`）、原子群組（`(?>...)`）、捕獲／非捕獲／**具名**群組、`|`、錨點（`^`／`$`／`\A`／`\z`／`\Z`／`\b`／`\B`）、前視與後視（各自可為否定）、反向參考（`\1` 與 `\k<name>`）、行內旗標 `(?i)`／`(?s)`／`(?m)`／`(?x)`（含 `(?u)`／`(?d)`）與其作用域形式 `(?i:...)`、跳脫 `\n`／`\t`／`\r`／`\f`／`\a`／`\e`／`\xHH`／`\x{...}`／`\uHHHH`／`\Q...\E`、八進位跳脫 `\0nnn`、POSIX 方括號類別 `[[:alpha:]]`，以及 `\G`、`\R`、`\X`（`\X` 是一個 code point 加其後的結合標記，不是完整的字素簇）；`\p{...}` 的 script 名只認具名的一組。`t325_regex_advanced`、`t365_regex_more` 與它們的 `.java.ref` 是同一個程式，期望值由 OpenJDK 21 產生。**仍然拒絕的**（具名拒絕，不猜）：`\h`／`\H`／`\v`／`\V`、具名集合以外的 `\p{...}`（blocks 與未實作的 binary properties）、`(?i)` 對 ASCII 之外、且不是簡單大小寫配對的字元折疊；`t329_regex_refusals` 逐條釘住這些訊息。`String.matches`／`replaceAll`／`replaceFirst`／`split` 就是這五個方法，不是另一套實作 |
 | `java.net` | `lib/15` | `ServerSocket`、`Socket`、`SocketInputStream`／`SocketOutputStream`；同步阻塞的 POSIX socket，逾時以 `SocketTimeoutException` 回報；TLS 是同一條路上的一層（`TlsSocket`／`Tls`／`TlsServer`／`TlsException`，見上面〈TLS〉） |
-| `java.util.Base64` | `lib/25` | 編碼（`encodeToString`）；沒有解碼 |
-| `java.util.stream` | `lib/22` | `Stream`／`IntStream`／`LongStream`／`DoubleStream`、`Collectors`（26 個工廠）、`Collector`、`Spliterator`／`Spliterators`、`StreamSupport`、統計與 `OptionalInt` 家族；中間操作建管線、終端操作才拉，`Collection.stream()` 是入口 |
+| `java.util.Base64` | `lib/25` | 兩個方向都有：編碼 `encodeToString`／`encodeUrl`／`encodeMime`，解碼 `decode`／`decodeMime`（基本、URL-safe 與 MIME 字母表；解碼嚴格照 Java：字母表外字元、中途的 padding 或單一尾字元丟 `IllegalArgumentException`，MIME 解碼忽略行分隔符）（`tests/programs/t332_base64.teyru`） |
+| `java.util.stream` | `lib/22` | `Stream`／`IntStream`／`LongStream`／`DoubleStream`、`Collectors`（26 個多載）、`Collector`、`Spliterator`／`Spliterators`、`StreamSupport`、統計與 `OptionalInt` 家族；中間操作建管線、終端操作才拉，`Collection.stream()` 是入口 |
 | `java.math` | `lib/23` | `BigInteger`（base-2^30 limb、符號與大小）、`BigDecimal`（unscaled value 與 scale）、`MathContext`、`RoundingMode`；演算法照 JDK 翻譯，因為小數位數、除法留下的 scale、進位方式都是可觀察的 |
-| `java.text` | `lib/24` | `NumberFormat`／`DecimalFormat`／`DecimalFormatSymbols`（完整 pattern 語言）、`DateFormat`／`SimpleDateFormat`（四種 style 與 parse）、`DateTimeFormatter`、`MessageFormat`、`ChoiceFormat`、`ParseException`／`ParsePosition`。**地區化**：`getInstance`／`getCurrencyInstance`／`getPercentInstance`／`getDateInstance(style, locale)`／`getDateTimeInstance(d, t, locale)`／`getInstance(locale)` 都讀該 locale 的**真實 pattern**（`lib/60_localeformats.teyru`，從 OpenJDK 21 讀出，含 de／fr／es／it／ru 的 NBSP 與 JPY 的零小數位），月份／星期／AM-PM 名在 `lib/55_datesymbols.teyru`（37 種語言），`String.toUpperCase(Locale)`／`toLowerCase(Locale)` 有 `tr`／`az`／`lt` 的條件映射。**沒有 `java.util.Date`**（`format`／`parse` 走 `Instant`），`format` 沒有 `FieldPosition` 多載 |
+| `java.text` | `lib/24`、`lib/79`、`lib/80` | `NumberFormat`／`DecimalFormat`／`DecimalFormatSymbols`（完整 pattern 語言）、`DateFormat`／`SimpleDateFormat`（四種 style 與 parse）、`DateTimeFormatter`、`MessageFormat`、`ChoiceFormat`、`ParseException`／`ParsePosition`。`Collator`（`lib/79`：四個強度 PRIMARY／SECONDARY／TERTIARY／IDENTICAL）與 `BreakIterator`（`lib/80`：簡化版 UAX #29 的字元、單字與句子邊界，沒有 `getLineInstance`）也在，所有 locale 都用 root 規則——德語電話簿序、中文拼音序等地區化排序沒有宣稱。**地區化**：`getInstance`／`getCurrencyInstance`／`getPercentInstance`／`getDateInstance(style, locale)`／`getDateTimeInstance(d, t, locale)`／`getInstance(locale)` 都讀該 locale 的**真實 pattern**（`lib/60_localeformats.teyru`，從 OpenJDK 21 讀出，含 de／fr／es／it／ru 的 NBSP 與 JPY 的零小數位），月份／星期／AM-PM 名在 `lib/55_datesymbols.teyru`（37 種語言），`String.toUpperCase(Locale)`／`toLowerCase(Locale)` 有 `tr`／`az`／`lt` 的條件映射。`DateFormat`／`SimpleDateFormat` 的 `format`／`parse` 走 `Instant`（`java.util.Date` 本身在 `lib/78`，見下面 Date／Calendar 那一列，但這兩個 formatter 不收它），`format` 沒有 `FieldPosition` 多載 |
 | `java.util` 其餘 | `lib/25` | `Properties`、`Random`（逐位元組照 java.util.Random）、`UUID`、`BitSet`、`StringTokenizer`、`Enumeration`、`ArrayOps`（陣列的範圍形式） |
-| `java.security`／`java.util.zip` | `lib/40` | `MessageDigest`（`getInstance`、`update`、`digest`、`reset`、`getAlgorithm`、`getDigestLength`、`isEqual`）、`Checksum` 介面與 `CRC32`（Java 把它們放在 `java.util.zip`），以及 `GeneralSecurityException`／`NoSuchAlgorithmException`／`DigestException`。MD5、SHA-1、SHA-224、SHA-256、SHA-384、SHA-512 都在 Teyru 裡實作（`tests/programs/t173_digest.teyru`、`t174_crc32.teyru`）；`getInstance` 的名字比對不分大小寫，`getAlgorithm` 回報呼叫者寫的那個拼法（JDK 也是這樣）。JDK 21 還回答 SHA3-256 那一家族與 SHA-512/256、SHA-512/224，這裡的 `getInstance` 對它們丟 `NoSuchAlgorithmException`，而不是安靜地給另一種雜湊。`update` 收的是 `byte`（`java.security.MessageDigest` 沒有 `update(int)`，那是 `Checksum` 的，`CRC32` 有）；沒有 Provider、沒有 `getInstance(String, String)`、沒有 `clone()`、沒有 `update(ByteBuffer)`、沒有 `toString()` 覆寫 |
+| `java.security`／`java.util.zip` | `lib/40`、`lib/75` | `MessageDigest`（`getInstance`、`update`、`digest`、`reset`、`getAlgorithm`、`getDigestLength`、`isEqual`）、`Checksum` 介面與 `CRC32`（Java 把它們放在 `java.util.zip`），以及 `GeneralSecurityException`／`NoSuchAlgorithmException`／`DigestException`。MD5、SHA-1、SHA-224、SHA-256、SHA-384、SHA-512 與 SHA3-224／256／384／512（`lib/75_sha3.teyru` 的 Keccak sponge）都在 Teyru 裡實作（`tests/programs/t173_digest.teyru`、`t174_crc32.teyru`、`t363_sha3`）；`getInstance` 的名字比對不分大小寫，`getAlgorithm` 回報呼叫者寫的那個拼法（JDK 也是這樣）。仍拒絕的是 SHA-512/256、SHA-512/224 與 SHAKE128／SHAKE256（丟 `NoSuchAlgorithmException`，而不是安靜地給另一種雜湊）。`update` 收的是 `byte`（`java.security.MessageDigest` 沒有 `update(int)`，那是 `Checksum` 的，`CRC32` 有）；沒有 Provider、沒有 `getInstance(String, String)`、沒有 `clone()`、沒有 `update(ByteBuffer)`、沒有 `toString()` 覆寫 |
 | `java.security` 其餘 | `lib/49` | `SecureRandom`（`nextBytes`／`next`，位元組來自系統 CSPRNG：POSIX 是 `getrandom` 或 `/dev/urandom`，Windows 是 `BCryptGenRandom`；沒有來源時拋 `IllegalStateException` 而不是回零）與 `javax.crypto.Mac`（`getInstance`、`init`、`doFinal`、`getMacLength`、`getAlgorithm`，HmacMD5／HmacSHA1／HmacSHA224／HmacSHA256／HmacSHA384／HmacSHA512 以 `lib/40` 的雜湊實作，RFC 2104）。`tests/programs/t318_hmac.teyru`、`t319_securerandom.teyru` |
-| `javax.crypto` | `lib/52`、`lib/53` | `Cipher`：AES-128／192／256 於 ECB／CBC／CTR／GCM（`PKCS5Padding` 與 `NoPadding`；GCM 的 tag 在回傳任何明文之前驗過，不符丟 `AEADBadTagException`），以及 `RSA/ECB/PKCS1Padding`；`SecretKeySpec`、`IvParameterSpec`、`GCMParameterSpec`、`KeyGenerator`。`Signature`：**驗證與簽章產生**（`SHA256withRSA` 等五種，私鑰運算走 CRT），`KeyFactory` 讀 X.509 `SubjectPublicKeyInfo` 與 PKCS#8 兩種 DER 編碼。CFB／OFB／CTS／XTS 沒有。X.509 解析、簽章驗證與鏈驗證在 `lib/64`（RSA），JKS `KeyStore` 在 `lib/71`（PKCS12 具名拒絕）。AES 與 RSA 都以 Teyru 撰寫，不連結 OpenSSL；FIPS-197、NIST SP 800-38A／38D 向量與 openssl 簽出的簽章都在 `tests/programs/t323_cipher.teyru`（期望值由 JDK 21 產生） |
-| `java.nio` | `lib/51` | `ByteBuffer`（heap，position／limit／capacity、六種基本型別的 get／put、flip／clear／rewind；沒有 direct buffer、沒有 view buffer）、`SocketChannel`／`ServerSocketChannel`／`DatagramChannel`（非阻塞，`bind` 回傳 channel）、`Selector`／`SelectionKey`（一次 `poll`／`WSAPoll`，OP_READ／OP_WRITE／OP_ACCEPT／OP_CONNECT 對應核心的就緒狀態）、`InetSocketAddress`。非阻塞的 `read` 在沒有資料時回 0——不是 -1、不是例外。`FileChannel` 也在（定位讀寫、`transferTo`，鎖定具名拒絕）；非同步 channel 在 `lib/70`（`AsynchronousFileChannel`／`AsynchronousSocketChannel`，操作在 pool 執行緒上完成）。`Charset` 在 `java.nio.charset`（`lib/63`，六種標準編碼）（`tests/programs/t324_nio.teyru`、`t345_charset`、`t349_filechannel`） |
-| `java.sql` | `lib/69` | `DriverManager`／`Connection`／`Statement`／`PreparedStatement`／`ResultSet` 的子集接 SQLite（`dlopen` 載入系統的 `libsqlite3.so.0`，載入不到就具名 `SQLException`，Windows 同路徑被拒）。連線池（`SimplePool`／`javax.sql.DataSource`）與 migration runner 在 `lib/72`；沒有 ORM（`tests/programs/t352_sqlite.teyru`、`t355_pool`） |
+| `javax.crypto` | `lib/52`、`lib/53` | `Cipher`：AES-128／192／256 於 ECB／CBC／CTR／GCM（`PKCS5Padding` 與 `NoPadding`；GCM 的 tag 在回傳任何明文之前驗過，不符丟 `AEADBadTagException`），以及 `RSA/ECB/PKCS1Padding`；`SecretKeySpec`、`IvParameterSpec`、`GCMParameterSpec`、`KeyGenerator`。`Signature`：**驗證與簽章產生**（`SHA256withRSA` 等五種，私鑰運算走 CRT），`KeyFactory` 讀 X.509 `SubjectPublicKeyInfo` 與 PKCS#8 兩種 DER 編碼。CFB／OFB／CTS／XTS 沒有。X.509 解析在 `lib/64`（只認 RSA 憑證；`verify` 只認 SHA256withRSA，`validateChain` 是簡單的鏈檢查——每環由下一環簽名、末環自簽且在信任錨之列、每環在有效期內——**不是** CertPathBuilder 或 PKIX 驗證器，沒有憑證池建路徑、吊銷或名稱約束）；JKS `KeyStore` 在 `lib/71`，PKCS12 `KeyStore` 在 `lib/76`（現代 PBES2 與舊式 PKCS#12 PBE 都讀，寫入只出現代 PBES2 形式）。AES 與 RSA 都以 Teyru 撰寫，不連結 OpenSSL；FIPS-197、NIST SP 800-38A／38D 向量與 openssl 簽出的簽章都在 `tests/programs/t323_cipher.teyru`（期望值由 JDK 21 產生） |
+| `java.nio` | `lib/51` | `ByteBuffer`（heap，position／limit／capacity、六種基本型別的 get／put、flip／clear／rewind；沒有 direct buffer、沒有 view buffer）、`SocketChannel`／`ServerSocketChannel`／`DatagramChannel`（非阻塞，`bind` 回傳 channel）、`Selector`／`SelectionKey`（一次 `poll`／`WSAPoll`，OP_READ／OP_WRITE／OP_ACCEPT／OP_CONNECT 對應核心的就緒狀態）、`InetSocketAddress`。非阻塞的 `read` 在沒有資料時回 0——不是 -1、不是例外。`FileChannel` 也在（定位讀寫、`transferTo`；鎖定是真的建議性整檔鎖：`tryLock` 在他行程持有時回答 null、`lock` 等待、同行程重複鎖同檔丟 `OverlappingFileLockException`，Windows 具名拒絕）；非同步 channel 在 `lib/70`（`AsynchronousFileChannel`／`AsynchronousSocketChannel`，操作在 pool 執行緒上完成）。`Charset` 在 `java.nio.charset`（`lib/63`，六種標準編碼）（`tests/programs/t324_nio.teyru`、`t345_charset`、`t349_filechannel`、`t371_filelock`） |
+| `java.sql` | `lib/69`、`lib/72`、`lib/82` | `DriverManager`／`Connection`／`Statement`／`PreparedStatement`／`ResultSet` 的子集接 SQLite（`dlopen` 載入系統的 `libsqlite3.so.0`，載入不到就具名 `SQLException`，Windows 同路徑被拒）。連線池（`SimplePool`／`javax.sql.DataSource`）與 migration runner 在 `lib/72`；註解驅動的對應層在 `lib/82`（`Mapper<T>`、`@Table`／`@Id`／`@Column`；一個整數 `@Id`、型別限 String／整數／double／boolean／enum、無關聯——不是 JPA）（`tests/programs/t352_sqlite.teyru`、`t355_pool`、`t373_orm`） |
 | 子行程 | `lib/50` | `ProcessBuilder`／`Process`：`start`、三個串流、`waitFor`（有無期限）、`exitValue`、`isAlive`、`destroy`、`pid`；`directory`、`environment`（整個環境，不是增量）、`redirectErrorStream`。**沒有 shell 介入**：要 shell 就自己寫 `sh -c`。等待是輪詢而非 `waitpid` 逾時（平台層沒有那個呼叫）。POSIX 用 `posix_spawnp`，Windows 用 `CreateProcess`；`t322_process` 在 Windows 以 `.skip` 具名跳過，因為它啟動的是 `sh` |
-| `java.util.HexFormat` | `lib/41` | `of`／`ofDelimiter`、`withDelimiter`／`withPrefix`／`withSuffix`／`withUpperCase`／`withLowerCase`（每個都回傳新的實例，原物件不變）、`isUpperCase`／`delimiter`／`prefix`／`suffix`、`formatHex`、`parseHex`、`isHexDigit`／`fromHexDigit` 與兩個位數取出方法，以及六個 `toHexDigits`。沒有 `ByteBuffer`／`Appendable` 的多載（這個標準程式庫沒有那兩個型別），也沒有覆寫 `toString`／`equals`／`hashCode`（`tests/programs/t175_hexformat.teyru`） |
+| `java.util.HexFormat` | `lib/41` | `of`／`ofDelimiter`、`withDelimiter`／`withPrefix`／`withSuffix`／`withUpperCase`／`withLowerCase`（每個都回傳新的實例，原物件不變）、`isUpperCase`／`delimiter`／`prefix`／`suffix`、`formatHex`、`parseHex`、`isHexDigit`／`fromHexDigit` 與兩個位數取出方法，以及六個 `toHexDigits`。沒有 `ByteBuffer`／`Appendable` 的多載（`ByteBuffer` 在 `lib/51` 有，但這個類別沒有那些多載；`Appendable` 在這個標準程式庫不存在），也沒有覆寫 `toString`／`equals`／`hashCode`（`tests/programs/t175_hexformat.teyru`） |
 | `java.io` 資料流 | `lib/42` | `OutputStream`／`Reader`／`Writer` 介面、`ByteArrayInputStream`／`ByteArrayOutputStream`、`DataInputStream`／`DataOutputStream`、`BufferedReader`、`PrintWriter`、`UTFDataFormatException`。`writeUTF`／`readUTF` 用 Java 的 **modified UTF-8**（NUL 是 `C0 80`，BMP 之外的字是代理對的六個位元組），長度欄放不下時（65536 位元組以上）以 JDK 的訊息丟 `UTFDataFormatException`，而且是在寫出任何位元組**之前**檢查，所以失敗的呼叫不會留下半個 frame。`BufferedReader` 的行語法是 Java 的（LF、CRLF、單獨的 CR），但它沒有自己的緩衝區——它包裝的來源本來就整塊讀。沒有序列化、沒有檔案資料流（磁碟歸 `lib/16`）、沒有 `char[]` 的 `Writer` 方法、`DataInputStream` 沒有 `read(byte[], int, int)`（阻塞讀滿是 `readFully` 的契約，不是 Java 那個允許短讀的契約）、`SocketOutputStream` 不是 `OutputStream` |
 | `java.util.Scanner` | `lib/43` | 只從一個 `String` 讀：`hasNext`／`next`、`hasNextInt`／`hasNextLong`／`hasNextDouble` 與對應的 `next*`、`hasNextLine`／`nextLine`，以及 `InputMismatchException`。分隔字元是 Java 的 `\p{javaWhitespace}+`，所以 `nextInt()` 之後的 `nextLine()` 拿到的是那一行剩下的部分；數值測試就是解析本身，不是正規表達式。沒有 `useDelimiter`、沒有進位基底的多載、沒有 `nextShort`／`nextFloat`、沒有 `hasNext(Pattern)`／`findInLine` 那一家族、沒有地區化數字格式，也沒有從資料流建構的建構子 |
 | `java.util.zip` | `lib/44` | `Deflater`／`Inflater`（level 0–9，`-1` 是 6；`nowrap` 選 raw deflate 或 zlib 包裝；`deflate(..., flush)` 收 `NO_FLUSH`／`SYNC_FLUSH`／`FULL_FLUSH`）、`Adler32`、`GZIPOutputStream`／`GZIPInputStream`、`ZipException`／`DataFormatException`；RFC 1951 與 RFC 1952 都以 Teyru 撰寫，stored、固定 Huffman 與動態 Huffman 三種 block 都有。**level 0 的輸出與 zlib 逐位元組相同**（在輸出陣列放得下一整個 block 的呼叫方式下）；level 0 以上刻意不同，比對器是自己的。解碼端認得 JDK／zlib 在 level 0、1、6、9 的輸出，raw 與包裝都認、大小從 0 到 65536（`tests/programs/t177_deflate.teyru`），也認 JDK 的 gzip 輸出含兩個成員串接（`t178_gzip.teyru`）；Adler-32 對不上丟 `DataFormatException("incorrect data check")`，gzip trailer 對不上丟 `ZipException("Corrupt GZIP trailer")`。level 4／5 的鏈長與 zlib 不同，是量出來的選擇：zlib 的 level 4 在本專案自己的原始碼上比它的 level 3 **更差**（337,376 對 328,737 位元組），所以 level 4 用跟 level 3 一樣長的鏈再加上第二次搜尋（322,147），level 5 的鏈拉到 64 以維持在上（311,012）。記憶體約 600 KiB，比 zlib 預設的 256 KiB 多。**它比 zlib 大也比 zlib 慢**：在本專案自己的 `lib/*.teyru`（1,296,178 位元組）上跑 level 6，輸出比 JDK 的 `Deflater` 大 1.45%（307,048 對 302,659 位元組），慢 2.83 倍（92.9 ms 對 32.81 ms；同一台機器、暖機後取 5 次最佳、只計 deflate 本身、兩邊都把 `Deflater` 建構算在內）。**沒有的**：`DeflaterOutputStream`／`InflaterInputStream`／`CheckedOutputStream`／`CheckedInputStream`、`getLevel`／`getBytesRead`／`getBytesWritten`；`setStrategy` 只認 `DEFAULT_STRATEGY`／`FILTERED`／`HUFFMAN_ONLY`，`Z_FIXED` 在拒絕之列；來源不是 `ByteArrayInputStream` 時 `GZIPInputStream` 一個位元組一個位元組讀（這個標準程式庫的 `InputStream` 只有 `read()`），socket 因此一次呼叫換一個位元組 |
 | `java.util.zip` 封存 | `lib/45` | `ZipEntry`、`ZipOutputStream`（STORED 與 DEFLATED、`putNextEntry`／`write`／`closeEntry`／`finish`、central directory 與 end record）、`ZipInputStream`（`getNextEntry`／`read`）、`ZipFile`（路徑、`File` 或位元組陣列；`entries()`／`getEntry`／`getInputStream`／`size()`）。格式決定照 JDK：呼叫者給了大小與 CRC-32（DEFLATED 還要自己設過壓縮後大小，那是 JDK 的 `csizeSet` 規則）就寫進 local header，否則設 general purpose bit 3、資料後面接 16 位元組的 data descriptor；STORED 沒有這個選項——讀者得先知道資料在哪裡結束——所以大小是必填，缺了以 JDK 的訊息拒絕，加密則兩個讀取端都以 JDK 的訊息拒絕。名字一律是 UTF-8 並設 bit 11，沒設也照 UTF-8 讀，而且沒有 `Charset` 參數：Teyru 字串本身就是它的 UTF-8 位元組。**ZIP64 是拒絕而不是寫一半**：裝不進 32 位元欄位的值丟 `ZipException` 指名那個欄位，讀到 `0xFFFFFFFF`／`0xFFFF` 這些魔術值就說這裡沒有 ZIP64；extra field 原樣帶過不解釋，所以不合成 extended timestamp，`getTime()` 一律回答 MS-DOS 欄位。兩個讀取端都會在資料讀完時檢查 CRC-32、大小與壓縮後大小——**JDK 的 `ZipFile` 不會**，這是本檔刻意與 JDK 不同的唯一一處，方向是寧可丟例外。`getInputStream` 回傳具體的 `ZipEntryStream` 而不是 `InputStream`，因為這個標準程式庫的 `InputStream` 只有 `read()`／`readln()`，沒有 `read(byte[], int, int)` 可以覆寫。時間是格式僅有的 MS-DOS 日期時間，`getTime()`／`setTime()` 走 epoch 毫秒並在 UTC 轉換（JDK 用 JVM 的預設時區，所以非 UTC 時差一個偏移）。驗證是三方對照：`tests/programs/t185_zip_archive.teyru` 與 `t186_zip_file.teyru` 和 JDK 雙向往返，另外 Teyru 寫出來的封存用 Info-ZIP 的 `unzip` 讀過（兩個項目列出、內容逐位元組抽出、`unzip -t` 無誤） |
-| `java.util.concurrent` | `lib/37`、`lib/38` | 執行器與同步器兩塊——見上面〈並行工具〉 |
-| 資料格式與地區 | `lib/54`–`lib/60` | `Locale`（`lib/54`；真實 locale 的數字、貨幣、百分比、日期 pattern、顯示名稱、語言標籤，資料讀自 OpenJDK 21）、`DateFormatSymbols` 全表（`lib/55`）、**CSV**（`lib/56`：`CsvReader`／`CsvWriter`，RFC 4180 的引號、雙引號、欄內換行、CRLF，可設定分隔與引號字元）、**TOML 1.0**（`lib/57`：`TomlDocument.parse`，表、`[[陣列表]]`、點號鍵、行內表、四種日期時間、十六／八／二進位整數、`inf`／`nan`；重複鍵與衝突的標頭是具名例外）、**XML 1.0**（`lib/58`：`XmlDocument.parse`，元素／屬性／CDATA／註解／字元參考，輸出可重排；**`DOCTYPE` 具名拒絕**，因為內部 DTD 可以改寫實體，那是 XXE 的洞）、**YAML 1.2**（`lib/59`：區塊與流程語法、兩種區塊純量與 chomping、引號與跳脫；錨點／別名／合併鍵／標籤是具名拒絕）。測試 `t326_locale`（與 JDK 逐行相同）、`t327_csv`（與第二份實作逐行相同）、`t328_xml`、`t330_toml`、`t331_yaml` |
+| `java.util.concurrent` | `lib/37`、`lib/38`、`lib/61`、`lib/67` | 執行器與同步器兩塊，加上 `CompletableFuture` 等（`lib/61`）與 ForkJoin 家族（`lib/67`）——見上面〈並行工具〉 |
+| `java.nio.charset` | `lib/63` | `Charset`／`StandardCharsets`，六種標準編碼：UTF-8、UTF-16（編碼寫 BE BOM、解碼認兩種 BOM）、UTF-16BE、UTF-16LE、ISO-8859-1、US-ASCII。畸形輸入照 JDK 以 U+FFFD 取代、寫不出的字元在單一位元組形式變 `?`；`forName` 認不得的名字丟 `UnsupportedCharsetException`，`aliases()` 回 `String[]` 而不是 JDK 的 `Set<String>`，`Charset` 是具體類別而不是抽象的（`tests/programs/t345_charset`） |
+| HTTP/2 | `lib/73` | RFC 7540／7541 的子集且在該子集內照規格：多工客戶端（`Http2Client`／`Http2MuxResponse`，reader 執行緒按 stream id 分發幀、等待只卡該 stream）、h2c 先驗知識與 TLS ALPN `h2` 伺服器（`Http2Server`，每個完成的請求在新執行緒上跑、可以亂序回答）、完整 HPACK 解碼（Huffman、動態表、CONTINUATION 重組）、trailers 雙向、雙向視窗的 flow control 照常補充（`WINDOW_UPDATE`） |
+| HTTP/3 | `lib/74` | RFC 9114 幀與 RFC 9204 QPACK 在 QUIC 之上（傳輸層 `tyrt_quic.c` 以 dlopen 載入 ngtcp2、ngtcp2_crypto_ossl 與 OpenSSL 切片）：`Http3QuicFactory.client(...)`／`migrate()`、session 恢復與 0-RTT 已接線（`earlyDataStatus()` 回報，遭拒的 early data 由這一層具名丟例外、由呼叫者重送）、伺服器首連線的 Retry 位址驗證。**客戶端憑證不作用**；客戶端只有在給了信任憑證路徑時才驗證對端，沒給就不驗（loopback 測試的形狀）。伺服器不發 NEW_TOKEN。程式庫缺席時丟具名 `IOException`，不會假裝連上（`tests/programs/t361_http3`、`t362_http3_quic`、`t374_h3_early`） |
+| Server-Sent Events | `lib/65` | 客戶端 `EventSource`（`next()` 在 blank line 到達時就交付、chunk 逐塊讀不讀到 EOF；`retry:` 被解析並帶回、重連是呼叫者的迴圈，`getLastEventId()` 給它上次的 id；不跟隨 redirect、不提供 gzip）與伺服器端 `SseServer`／`SseServerConnection`（一次一個連線）（`tests/programs/t372_sse_server`） |
+| `java.util.ResourceBundle` | `lib/77` | `getBundle(baseName[, locale])` 只載 `.properties` 檔（工作目錄，不是 classpath）：候選鏈照 JDK（請求 locale 的縮減形 → 預設 locale 的縮減形 → root），存在者逐個成為 parent chain 的環節；`getString`／`getObject`／`getStringArray` 與 `handleGetObject` 覆寫點同 JDK。沒有編譯過的 bundle 類別載入、沒有 `ResourceBundleControl`（`tests/programs/t367_resourcebundle.teyru`） |
+| `java.util.Date`／`Calendar` | `lib/78` | `Date`（毫秒計數；getter／setter 在呼叫當下的預設時區運作）、`Calendar`／`GregorianCalendar`（欄位 ERA…FIELD_COUNT 都答得出；set／add 認得的欄位見該檔；lenient 預設 true、溢位捲動，非 lenient 在讀取時拒絕）、`TimeZone` 切片（`getTimeZone`／`setDefault` 等）。預設時區是 `ZoneId.systemDefault()`（`lib/46`），`Date` 每次呼叫重讀、`Calendar` 在建立時擷取；永遠是 Gregorian，`getMinimum`／`getMaximum` 那一家沒有（`tests/programs/t368_datecalendar`） |
 | 資料格式與地區 | `lib/54`–`lib/60` | `Locale`（`lib/54`；真實 locale 的數字、貨幣、百分比、日期 pattern、顯示名稱、語言標籤，資料讀自 OpenJDK 21）、`DateFormatSymbols` 全表（`lib/55`）、**CSV**（`lib/56`：`CsvReader`／`CsvWriter`，RFC 4180 的引號、雙引號、欄內換行、CRLF，可設定分隔與引號字元）、**TOML 1.0**（`lib/57`：`TomlDocument.parse`，表、`[[陣列表]]`、點號鍵、行內表、四種日期時間、十六／八／二進位整數、`inf`／`nan`；重複鍵與衝突的標頭是具名例外）、**XML 1.0**（`lib/58`：`XmlDocument.parse`，元素／屬性／CDATA／註解／字元參考，輸出可重排；**`DOCTYPE` 具名拒絕**，因為內部 DTD 可以改寫實體，那是 XXE 的洞）、**YAML 1.2**（`lib/59`：區塊與流程語法、兩種區塊純量與 chomping、引號與跳脫；錨點／別名／合併鍵／標籤是具名拒絕）。測試 `t326_locale`（與 JDK 逐行相同）、`t327_csv`（與第二份實作逐行相同）、`t328_xml`、`t330_toml`、`t331_yaml` |
 | `com.google.gson` | `lib/10`、`lib/19` | Gson 的樹狀 API，以及執行期讀取類別欄位的物件綁定（見 [docs/json.md](/docs/json)） |
 | 框架 | `lib/17`、`lib/18`、`lib/30`、`lib/33`、`lib/34`、`lib/36` | Spring 形狀的容器與 web 層：`SpringApplication.run`、`application.properties` 與 `@ConfigurationProperties`／`@Profile`、`@ControllerAdvice`／`@ExceptionHandler`、`HandlerInterceptor`、靜態檔案、CORS、`ResponseEntity`、`MockServer`，HTTP/1.1 的 keep-alive、chunked、Cookie、HEAD／OPTIONS，WebSocket（`WebSocketHandler`／`WebSocketSession` + `server.addWebSocket`），會話（`HttpSession`／`Sessions`，含逾時），上傳（`MultipartFile`），回應壓縮（`HttpResponse.gzipBody`，用 `lib/44` 的 gzip），驗證（`Validation`／`ValidationException`），以及可以放上執行緒的接收迴圈（`ServerTask`）——見 [docs/framework.md](/docs/framework) |
@@ -771,11 +776,11 @@ Teyru 是照**簡單名稱**找的，前面寫什麼套件都一樣，所以 `im
 ### 沒有的東西
 
 **這份清單現在是空的。** 標準程式庫的缺口都寫在它們所屬的地方——上面每個套件那一列或
-那一節自己寫出它少了什麼——而且每個「沒有」都是決定，不是還沒做：`MessageDigest` 沒有
-SHA-3 是因為 `getInstance` 寧可丟 `NoSuchAlgorithmException`，也不要給一個不是呼叫者
-指名的那種雜湊；`shutdownNow` 不中斷執行中的任務（沒有 `mayInterruptIfRunning`，即使語言有 `Thread.interrupt`）；閏秒被拒絕
-是因為差 27 秒的答案比沒有答案糟；`java.util.TimeZone` 沒做是因為這個標準程式庫沒有
-`Date` 與 `Calendar` 給它服務。
+那一節自己寫出它少了什麼——而且每個「沒有」都是決定，不是還沒做：`MessageDigest` 不回答
+SHA-512/256 與 SHAKE，它們丟 `NoSuchAlgorithmException`，而不是給一個不是呼叫者
+指名的那種雜湊（SHA-3 家族在 `lib/75`，不是這一條）；`shutdownNow` 不中斷執行中的任務（沒有 `mayInterruptIfRunning`，即使語言有 `Thread.interrupt`）；閏秒被拒絕
+是因為差 27 秒的答案比沒有答案糟；`java.util.TimeZone` 的 `getDisplayName` 不做是因為這個標準程式庫沒有
+CLDR 地區資料（`Date`／`Calendar` 與 `TimeZone` 切片本身在 `lib/78`）。
 
 需要自己的原生程式庫時，`native` 方法可以實作在 C 裡，見
 [docs/native.md](/docs/native)。
@@ -822,10 +827,9 @@ SHA-3 是因為 `getInstance` 寧可丟 `NoSuchAlgorithmException`，也不要�
     | `"ΟΔΟΣ".toLowerCase()` | `οδος` | `οδος` |
     | `Character.isLetter('中')`／`isWhitespace('\u3000')`／`isDigit('１')` | `true`／`true`／`true` | 同 |
 
-    **仍然不同的兩項**（刻意的，不是待辦）：
+    **仍然不同的**（刻意的，不是待辦）：
 
-    - regex 引擎逐 **code unit** 比對：`"😀a".matches(".a")` 在這裡是 `false`，JDK 是 `true`
-      （Java 的 `.` 吃一個 code point）；`Matcher` 回報的位移也是 code unit 索引。
+    - regex 引擎逐 **code point** 比對，`.` 吃一個 code point，與 JDK 相同；只有 `Matcher` 回報的位移是 code unit 索引（這是 Java 的 String 索引慣例，JDK 也一樣）。
     - `String.offsetByCodePoints` 走出兩端時丟 `StringIndexOutOfBoundsException`，JDK 丟
       `IndexOutOfBoundsException`（前者是後者的子類別，所以 `catch (IndexOutOfBoundsException)`
       仍然攔得到）。
@@ -833,13 +837,13 @@ SHA-3 是因為 `getInstance` 寧可丟 `NoSuchAlgorithmException`，也不要�
     **儲存是 WTF-8 加麵包屑表**（ASCII 走快速路徑，麵包屑首次用到才建），所以
     `String.length()` 與 `getBytes().length` 在 U+007F 以上會分開（`"中文"` 是 `2` 與 `6`）；
     沒有夥伴的代理是這個語言存得下的字串，而 `getBytes`／`println` 把它編成一個 `?`
-    （JDK 的編碼器也是這樣）。locale 相關的大小寫映射（`tr`、`az`、`lt`）沒有實作，見 §13。
+    （JDK 的編碼器也是這樣）。locale 相關的大小寫映射（`tr`、`az`、`lt`）有實作（`String.toUpperCase(Locale)`／`toLowerCase(Locale)`，見 §11 `java.text` 那一列）。
 
 ## 13. 尚未實作
 
 - checked exception 只檢查**程式自己的程式碼**；標準庫的函式體目前豁免（140 處違反，已分類，見 AGENTS.md §10）
 - `sealed` 的 `permits` 已驗證（直接子型別、必須列出、必須是 final／sealed／non-sealed）；switch **陳述式**的窮盡性仍從寬
-- 執行緒缺的是優先權、`ThreadGroup` 與未處理例外的 handler；GC 是合作式停止世界，一條既不迴圈、不配置也不阻塞的執行緒會讓收集等它
+- 執行緒缺的是 `ThreadGroup`（優先權與 `Thread.State`、自己的與 static default 的 `UncaughtExceptionHandler` 都有，見〈執行緒〉那一節）；GC 是合作式停止世界，一條既不迴圈、不配置也不阻塞的執行緒會讓收集等它
 - 反射缺的部分：泛型型別參數的反射、每個元素型別的陣列類別
   （所有陣列共用一個類別）、原生型別取值器的 Java 拓寬（對 `byte` 欄位呼叫
   `getInt` 在 Java 會過，這裡是 `IllegalArgumentException`）
@@ -869,7 +873,6 @@ SHA-3 是因為 `getInstance` 寧可丟 `NoSuchAlgorithmException`，也不要�
   分號也不再是錯誤（見 §12 第 1 條）。
 - 標準程式庫缺口：`String.format` 的 `%t`／`%T`（日期時間轉換）未實作，遇到會以
   `ty_unimplemented` 停止而不是印出看起來合理的東西；其餘缺口寫在 §11 的套件表與
-  〈並行工具〉（`Scanner` 只讀一個 `String`、`MessageDigest` 沒有 SHA-3 與
-  SHA-512/256、`java.util.concurrent` 只有執行器與四個同步器、閏秒沒有、沒有 tzdata 的主機上時區是具名拒絕）
+  〈並行工具〉（`Scanner` 只讀一個 `String`、`MessageDigest` 不回答 SHA-512/256 與 SHAKE（SHA-3 在 `lib/75`）、閏秒沒有、沒有 tzdata 的主機上時區是具名拒絕）
 - 無法解析的完整限定名稱（例如 `com.example.Baz.qux(x)`）會回報
   `cannot find symbol com`——訊息指向鏈的第一段而不是整條路徑

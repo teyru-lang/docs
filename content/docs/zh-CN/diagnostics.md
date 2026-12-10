@@ -201,6 +201,7 @@ hello.teyru:4:11: error[TY-TYP-0051]: incompatible types: String cannot be conve
 | TY-TYP-0120 | `subtype %s of sealed type %s must be listed in its permits clause` | 一个直接子类型没有出现在 `permits` 里。没有 `permits` 子句时，只有同一个编译单元里的直接子类型被隐式允许。 |
 | TY-TYP-0121 | `permitted subtype %s of sealed type %s must be final, sealed, or non-sealed` | `permits` 指名的子类型必须是 `final`、`sealed` 或 `non-sealed` 之一，否则它自己可以再被任意继承。 |
 | TY-TYP-0122 | `unreported exception %s; must be caught or declared to be thrown` | 调用声明 `throws` 的方法、构造函数，或 `throw` 一个 checked 异常时，它必须被外层的 `try` 捕获，或在当前方法上声明。标准库自己的函数体目前豁免。 |
+| TY-TYP-0123 | `%s returns a native object instead of filling this, so it cannot be chained to` | 构造函数的整个 body 只委派给一个 native 构造函数时，native 构造函数返回的是它自己分配出来的对象，而不是把 `this` 填好；把它当作 `this(...)`／`super(...)` 的目标会丢掉那个返回值，调用方留下的是一个零值对象。这个构造函数不能再被链接：直接 `new` 那个类型，或改写成不是只委派的构造函数。 |
 | TY-TYP-0100 | （已移除） | 容器改读类之后，重名 bean 在 `refresh()` 时被拒绝。 |
 | TY-TYP-0101 | `%s is declared by the framework and cannot be redefined` | `__TeyruFramework` 是容器注册用的合成类，名字被保留。 |
 | TY-TYP-0102 | `@Bean method %s must not be static`／`@Bean method %s must return the bean's type`／`@Bean method %s does not return a class type` | `@Bean` 方法必须不是 static、且返回类型是一个类（基本类型会装箱）。 |

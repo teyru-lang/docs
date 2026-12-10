@@ -168,11 +168,11 @@ clang 不收**（最後一項不為零就讓掃描以非零結束，因為 clang
 
 ### 平台層
 
-執行期對作業系統的每一項需求都收在 `internal/runtime/src/tyrt_plat.h` 裡，四十二個
-`typlat_*` 函式，分成時間與 CPU、mutex、condition variable、執行緒、啟動、socket
-與檔案幾組；實作有兩半，`tyrt_plat_posix.c` 與 `tyrt_plat_win.c`。呼叫它們的只有
-`tyrt.c`、`tyrt2.c`、`tyrt_thread.c`、`tyrt_net.c` 與 `tyrt_tls.c`（`tyrt_reflect.c`
-一個都不用）。
+執行期對作業系統的每一項需求都收在 `internal/runtime/src/tyrt_plat.h` 裡，五十七個
+`typlat_*` 函式，分成時間與 CPU、mutex、condition variable、執行緒、啟動、socket、
+檔案與子行程幾組；實作有兩半，`tyrt_plat_posix.c` 與 `tyrt_plat_win.c`。呼叫它們的只有
+`tyrt.c`、`tyrt2.c`、`tyrt_thread.c`、`tyrt_net.c`、`tyrt_nio.c`、`tyrt_proc.c` 與
+`tyrt_tls.c`（`tyrt_reflect.c` 一個都不用）。
 刻意**不**抽象化的東西也寫在標頭檔裡：mingw 的 C 函式庫長得跟 POSIX 一樣，所以
 `open`／`read`／`write`／`stat` 這一組由 `tyrt_net.c` 直接呼叫，只有形狀不同的四件事
 （開啟旗標、`mkdir` 的參數個數、`mkdtemp`、暫存目錄）放在這一層後面。

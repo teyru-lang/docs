@@ -24,8 +24,8 @@ on every report line. Most of the rules below follow from those two facts.
 3. **One `@Test`, one behaviour.** A failure names `Class.method`, so the method is the
    coordinate; a method that checks three things reports "this method is red" and not which.
 
-4. `@Test` must be `public void`, take no parameters, be neither `static` nor `private`, and
-   have a body; the class must be top-level, non-abstract, and have a no-argument
+4. `@Test` must be an instance method, take no parameters, be not `private`, and have a body
+   (the return type is not checked); the class must be top-level, non-abstract, and have a no-argument
    constructor. Violations are `TY-TYP-0117` / `TY-TYP-0118`.
 
 ## Structure
