@@ -106,7 +106,7 @@ count is the scheduler; a quieter or busier machine gives a different number.
 | Metric | Teyru | Java | Gap |
 |---|---|---|---|
 | Startup, 100 runs | **0.0744 s** | 2.0684 s | **about 27.8x faster** |
-| hello executable (`-O2`, `wc -c`) | **105,744 B** | — | — |
+| hello executable (`-O2`, `wc -c`) | **100,640 B** | — | — |
 | Peak RSS (hello) | **4,400 kB** | 51,436 kB | **about 11.7x less** |
 
 **The long scale is the only group that can support a throughput conclusion, and it says Teyru wins
@@ -191,18 +191,19 @@ already contained the library. Removing those two defaults from the interface on
 
 **The number only means anything with its optimisation level.** The same hello world is
 233,680 bytes at `-O0`, 209,472 at `-O1`, 97,888 at `-O2` and 106,032 at `-O3` on 2026-10-16;
+measured again on 2026-12-11 the same program is `-O0` 311,184, `-O1` 277,776,
+`-O2` 100,640 and `-O3` 104,560 — the `-O0`/`-O1` growth is the standard library growing
+(the cached path reads the unpruned library unit), while `-O2` is still dominated by pruning;
 this row and `scripts/bench.sh` both use `-O2`, which is the default.
 
 Before and after, on one machine with `-O2`, measured with `wc -c`: a hello world goes
 501,072 before any pruning -> 95,832 with the first version -> 55,920 with the second ->
-67,240 today; `t84_sealed_switch` is 86,736 today (521,456 before, 113,904 with the first
-version), `t133_arrow_blocks` 73,640 (509,536, 105,688) and `t51_java25_tour` 282,488
+100,640 measured on 2026-12-11; `t84_sealed_switch` is 136,624 (521,456 before, 113,904 with the first
+version), `t133_arrow_blocks` 113,408 (509,536, 105,688) and `t51_java25_tour` 832,224
 (523,696, 438,560), with their output byte-identical throughout. **A program that reflects
-gets no help from the pruning**: `t146_reflect` is 5,404,176 bytes today and `t101_gson`
-5,382,816, because reflection attaches
-every member table from `main` — so a reflecting program still pays for the whole table
-(about 5.4 MB today rather than 3 MB), and what the pruning buys is the size of programs that
-do not reflect. Speed did not
+also benefits from the reflection-reachability pruning**: `t146_reflect` measured 1,839,808 bytes on 2026-12-11
+(member tables are generated only for classes reflection can reach) and `t101_gson` likewise,
+because reflection attaches every member table it can reach from `main`. Speed did not
 measurably change: six benchmarks, interleaved over twenty runs, every difference inside the
 noise with all checksums identical.
 
