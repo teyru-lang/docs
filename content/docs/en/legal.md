@@ -130,8 +130,9 @@ The runtime is no longer listed file by file: it is **declared by directory**, a
 - `tyrt_unicode.c`
 
 The garbage collector, strings, arrays, exceptions and box classes are all implemented by this project itself: no Boehm GC, no
-libgc, no allocator such as mimalloc. The runtime's only third-party code is OpenSSL, linked when TLS is reachable (see §3);
-it is dynamically linked, so the runtime files contain none of its code.
+libgc, no allocator such as mimalloc. The only third-party code the runtime links is OpenSSL, linked when TLS is reachable (see §3),
+and dynamically linked, so the runtime files contain none of its code. SQLite and ngtcp2 are not linked:
+the runtime loads them at run time with `dlopen` (§3).
 
 ---
 

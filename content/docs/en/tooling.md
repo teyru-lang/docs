@@ -112,7 +112,7 @@ The assertions live in `teyru.test.Assert`:
 | Assertion | Forms |
 |---|---|
 | `assertEquals` | `Object`, `int`, `long`, `char`, `boolean`, `double`, `float`, plus the tolerance form `assertEquals(double, double, delta)` |
-| `assertNotEquals` | the same type set |
+| `assertNotEquals` | `Object`, `int`, `long`, `double`, `char`, `boolean` (no `float` form) |
 | `assertTrue` / `assertFalse` / `assertNull` / `assertNotNull` | conditions |
 | `assertSame` / `assertNotSame` | reference identity |
 | `assertArrayEquals` | one per element type; the message prints both arrays (`Arrays.toString`) |

@@ -10,8 +10,8 @@ description: "Teyru is an independently implemented programming language whose c
 The syntax will feel familiar to Java developers (classes, interfaces, generics, lambdas,
 exceptions, records, enums, annotations), but Teyru drops semicolons, adds native
 properties, and runs as **native machine code**: the compiler lowers the whole program to
-C and hands it to clang/LLVM (or gcc). The runtime is **21,139 lines** of C (the thirteen
-`.c` files under `internal/runtime/src`; 23,474 with the headers, by `wc -l`) — a
+C and hands it to clang/LLVM (or gcc). The runtime is **21,407 lines** of C (the thirteen
+`.c` files under `internal/runtime/src`; 23,743 with the headers, by `wc -l`) — a
 conservative mark-and-sweep collector, strings, arrays and exceptions — with no virtual
 machine of any kind.
 
@@ -106,7 +106,7 @@ count is the scheduler; a quieter or busier machine gives a different number.
 | Metric | Teyru | Java | Gap |
 |---|---|---|---|
 | Startup, 100 runs | **0.0744 s** | 2.0684 s | **about 27.8x faster** |
-| hello executable (`-O2`, `wc -c`) | **100,640 B** | — | — |
+| hello executable (`-O2`, `wc -c`, measured 2026-12-11) | **100,656 B** | — | — |
 | Peak RSS (hello) | **4,400 kB** | 51,436 kB | **about 11.7x less** |
 
 **The long scale is the only group that can support a throughput conclusion, and it says Teyru wins
@@ -192,13 +192,13 @@ already contained the library. Removing those two defaults from the interface on
 **The number only means anything with its optimisation level.** The same hello world is
 233,680 bytes at `-O0`, 209,472 at `-O1`, 97,888 at `-O2` and 106,032 at `-O3` on 2026-10-16;
 measured again on 2026-12-11 the same program is `-O0` 311,184, `-O1` 277,776,
-`-O2` 100,640 and `-O3` 104,560 — the `-O0`/`-O1` growth is the standard library growing
+`-O2` 100,656 and `-O3` 104,560 — the `-O0`/`-O1` growth is the standard library growing
 (the cached path reads the unpruned library unit), while `-O2` is still dominated by pruning;
 this row and `scripts/bench.sh` both use `-O2`, which is the default.
 
 Before and after, on one machine with `-O2`, measured with `wc -c`: a hello world goes
 501,072 before any pruning -> 95,832 with the first version -> 55,920 with the second ->
-100,640 measured on 2026-12-11; `t84_sealed_switch` is 136,624 (521,456 before, 113,904 with the first
+100,656 measured on 2026-12-11; `t84_sealed_switch` is 136,624 (521,456 before, 113,904 with the first
 version), `t133_arrow_blocks` 113,408 (509,536, 105,688) and `t51_java25_tour` 832,224
 (523,696, 438,560), with their output byte-identical throughout. **A program that reflects
 also benefits from the reflection-reachability pruning**: `t146_reflect` measured 1,839,808 bytes on 2026-12-11
@@ -296,8 +296,8 @@ class Hello {
 }
 ```
 
-Note: **Teyru has no semicolons.** Statements end at a newline, and a `for` header uses
-two colons to separate its three parts.
+Note: **Statements end at a newline; semicolons are accepted and ignored — canonical
+style omits them.** A `for` header uses two colons to separate its three parts.
 
 ---
 
@@ -756,9 +756,9 @@ other's cell is claiming a measurement that was never taken:
 
 | Target | Build | Run |
 |---|---|---|
-| `linux/amd64` | ✅ | ✅ The full suite, natively on this machine: `go test ./...` and `TEYRU=<compiler> sh tests/run.sh` (250 cases on 2026-09-17; the suite on 2026-10-16 is 302 programs + 3 packages + 27 diagnostics + 2 native) |
-| `windows/amd64` | ✅ cross-compiled with `x86_64-w64-mingw32-gcc`; **except programs that reach TLS** (below) | ✅ runs under Wine; measured 2026-10-20 over the **318** programs in `tests/programs`: **302 byte-identical**, **11 reach TLS and cannot be linked (refused by name)**, **4 skip because Windows has no ucontext for virtual threads**, **1 (`t99_file_shell_meta`) skips for an NTFS file name** — **0 mismatches**. Built at `-O1`, run with `TEYRU_RUNNER=wine` |
-| `linux/arm64` | ✅ Cross-compiled with `aarch64-linux-gnu-gcc`; that target's sysroot had to be installed first (see below) | ✅ The full suite under qemu-aarch64 (the pre-W9 pair: **all 250 cases passed**). Re-measured after W9 with `TEYRU_TARGET=linux/arm64`: **271 passed, 5 failed, 10 known out of 286** -- and **every one of the five fails identically when built natively on this machine** (checked case by case), so none of them is an arm64 failure (see below) |
+| `linux/amd64` | ✅ | ✅ The full suite, natively on this machine: `go test ./...` and `TEYRU=<compiler> sh tests/run.sh` (250 cases on 2026-09-17; the suite on 2026-10-16 is 302 programs + 3 packages + 27 diagnostics + 2 native; 375 programs at HEAD) |
+| `windows/amd64` | ✅ cross-compiled with `x86_64-w64-mingw32-gcc`; **except programs that reach TLS** (below) | ✅ runs under Wine; measured 2026-10-20 over the **318** programs in `tests/programs`: **302 byte-identical**, **11 reach TLS and cannot be linked (refused by name)**, **4 skip because Windows has no ucontext for virtual threads**, **1 (`t99_file_shell_meta`) skips for an NTFS file name** — **0 mismatches**. Built at `-O1`, run with `TEYRU_RUNNER=wine` (375 programs at HEAD) |
+| `linux/arm64` | ✅ Cross-compiled with `aarch64-linux-gnu-gcc`; that target's sysroot had to be installed first (see below) | ✅ The full suite under qemu-aarch64 (the pre-W9 pair: **all 250 cases passed**). Re-measured after W9 with `TEYRU_TARGET=linux/arm64`: **271 passed, 5 failed, 10 known out of 286** -- and **every one of the five fails identically when built natively on this machine** (checked case by case), so none of them is an arm64 failure (see below; 375 programs at HEAD) |
 | `darwin/amd64`, `darwin/arm64` | ⚠️ **Compile and link only**: `teyru build --target darwin/arm64 --cc <zig wrapper>` (after W9, `resolveTarget` checks the compiler the build will actually run) builds and links **240 of the 257** programs `tests/programs` held then (measured 2026-09-17; this machine has no zig today, so the row is still that day's record and not a count of today's 302), refuses **9 by name** for TLS and is refused by that compiler for **8** (APIs and checker work that landed after it). **The two architectures agree program for program**: `darwin/amd64` measured the same 240/9/8 with the same script, and the refused and rejected programs are the same seventeen, to the program. The product is a Mach-O executable and **not one line has been executed** (see below) | ❌ Nothing here can run macOS, so no one has run them |
 
 The evidence is measured separately, because "it builds" and "it runs" are different

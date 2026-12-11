@@ -1,6 +1,61 @@
 ---
 title: "Releases"
-description: "Teyru's releases: 0.5.x is the toolchain (fmt/lsp/test, cached and parallel builds, virtual threads); 0.4.0 is the correctness release."
+description: "Teyru's releases: 0.6.0 is standard-library breadth (crypto, HTTP/2 and HTTP/3, concurrency, text and locale); 0.5.x is the toolchain (fmt/lsp/test, cached and parallel builds, virtual threads); 0.4.0 is the correctness release."
+---
+
+## 0.6.0: standard-library breadth
+
+`0.5.x` filled in the toolchain; `0.6.0` fills in **the standard-library surface a real
+program touches**: crypto and certificates, HTTP/2 and HTTP/3, concurrency tools, text and
+locale data, and the runtime and performance underneath. The range is the 67 commits in
+`v0.5.6..HEAD`; each item lands in the JDK's shape where it can, and refuses by name where
+it cannot, rather than quietly doing something else.
+
+- **Language and standard library**: `java.nio.charset` in the six standard encodings (over
+  delegating native constructors; chaining to one is now refused by name, `TY-TYP-0123`),
+  field hiding as `(declaringClass, name)` identity end to end in both back ends, process
+  spawning (`ProcessBuilder`, no shell, three pipes, environment and deadlines),
+  `java.nio`'s `ByteBuffer` and `Selector` (a non-blocking read answers `0` with nothing
+  to read), a strict Base64 decoder with the URL-safe and MIME shapes, CSV / TOML / XML /
+  YAML readers and writers (XML's DOCTYPE is refused by name — the XXE defence),
+  `ResourceBundle`, `Date` / `Calendar`, `Collator`, `BreakIterator`, and ORM-lite over
+  the SQLite JDBC subset.
+- **Crypto**: `SecureRandom` (the system CSPRNG) and `Mac` (HMAC); AES implemented in
+  pure Teyru, linking no OpenSSL; RSA signing (PKCS#1 v1.5) and verification byte-identical
+  to the JDK; X.509 parsing, `verify()` and `validateChain()`; `KeyStore` reading and
+  writing JKS (interoperable with keytool) and PKCS12 (PBES2/PBKDF2, the legacy PKCS#12
+  KDF schemes, HMAC MAC verification); SHA-3 in its four digest sizes (SHAKE refused by
+  name, as in the JDK). Session ids now come from `SecureRandom`, not a 48-bit
+  clock-seeded LCG.
+- **Networking**: HTTP/2 grows from a sequential subset to multiplexed streams,
+  replenished flow-control windows and trailers, with HPACK capacity, stream-id
+  validation and GOAWAY; HTTP/3 framing and QPACK run over QUIC through a dlopen binding
+  to ngtcp2 (ALPN `h3`, 0-RTT early data with session tickets, connection migration, a
+  hard cap on peer-controlled buffering), one binding serving ngtcp2 1.16 and 1.22 alike.
+  A missing library is refused by name. SSE gains a server half.
+- **Concurrency**: `CompletableFuture` gains its combining half (`whenComplete`,
+  `thenCombine`, the either forms, `orTimeout` / `completeOnTimeout`), plus `Phaser`,
+  `ExecutorCompletionService`, `ReentrantReadWriteLock`, `Exchanger`, the three field
+  updaters, `TimeUnit` and `ThreadFactory`, asynchronous channels, `ForkJoinPool` and
+  parallel-stream terminals; and, on threads, `Thread.State`, priorities, `holdsLock`,
+  `onSpinWait`, the uncaught-exception handler and `join(long)`.
+- **Text and locale**: the regex engine gains the Java surface — lookaround,
+  backreferences, named groups, possessive quantifiers, atomic groups, inline and scoped
+  flags, `\p{...}` with `&&` intersection (the rest refused by name); locale data is read
+  out of OpenJDK 21, so 47 locales' number, date and time patterns, currency, minus sign,
+  AM/PM, eras and digits are followed as data, Lithuanian case rules included.
+- **Runtime and performance**: `Throwable` stack traces resolve the ELF symtab, and in
+  `-g` builds a DWARF `.debug_line` reader adds file and line; a SIGPROF sampling profiler
+  (5 ms, no allocation or locks in the handler); JDBC over SQLite loaded by dlopen, with
+  no headers and no link dependency. On performance: the GC's block-start maps are built
+  on demand (pause totals down about fivefold), large allocations are lazy, frame copy
+  temps no longer register their own word, and prune reachability is indexed by slot
+  (`bench_loop` long run 1.80 → 1.15 s, `emit webapp` output down 43%).
+- **Windows**: the QUIC translation unit defines `TYPLAT_WANT_SOCKETS`, taking
+  windows/amd64 cross-builds from 0/375 to 360/375 (the rest named TLS refusals); mingw's
+  split `EAGAIN` / `EWOULDBLOCK` and its `EINPROGRESS` value are mapped, which is what
+  `t324_nio` needed under Wine.
+
 ---
 
 ## 0.5.x: the toolchain
@@ -380,7 +435,7 @@ carries a work item) and a promise (fix one, and its entry must disappear).
 
 The full list is §13 of [docs/language.md](/en/docs/language), the standard library's gaps are §11
 of the same page, and the runtime's and threads' known limits are `AGENTS.md` §10. This page does not
-copy them; it gives the direction:
+copy them; it gives the direction. In 0.4.0:
 
 - checked exceptions have no compile-time checking;
 - `sealed`'s `permits` clause is not verified, which is why switch exhaustiveness asks for a

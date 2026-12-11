@@ -129,8 +129,8 @@ tzdata；其餘的區域在沒有 tzdata 的主機（Windows，或沒裝 tzdata 
 - `tyrt_unicode.c`
 
 垃圾回收器、字串、陣列、例外與 box 類別都是本專案自行實作，沒有 Boehm GC、沒有 libgc、
-沒有 mimalloc 之類的配置器。執行期唯一的第三方程式碼是碰得到 TLS 時連結的 OpenSSL（見 §3），
-它是動態連結，執行期檔案自己不含它的程式碼。
+沒有 mimalloc 之類的配置器。執行期連結的第三方程式碼只有 OpenSSL（碰得到 TLS 時連結，見 §3），
+且是動態連結，執行期檔案本身不含其程式碼。SQLite 與 ngtcp2 不連結：執行期用 `dlopen` 在執行時載入它們（§3）。
 
 ---
 

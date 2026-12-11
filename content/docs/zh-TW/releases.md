@@ -1,6 +1,49 @@
 ---
 title: "版本與變更"
-description: "Teyru 的版本：0.5.x 是工具鏈（fmt／lsp／test、快取與平行建置、虛擬執行緒）；0.4.0 是正確性版本。"
+description: "Teyru 的版本：0.6.0 是標準程式庫的廣度（加密、HTTP/2 與 HTTP/3、併發、文字與 locale）；0.5.x 是工具鏈（fmt／lsp／test、快取與平行建置、虛擬執行緒）；0.4.0 是正確性版本。"
+---
+
+## 0.6.0：標準程式庫的廣度
+
+`0.5.x` 補齊工具鏈；`0.6.0` 補的是**一個真的程式會碰到的標準程式庫表面**：加密與
+憑證、HTTP/2 與 HTTP/3、併發工具、文字與 locale 資料，以及底層執行期與效能。範圍是
+`v0.5.6..HEAD` 的 67 個提交；每一項都盡量落在 JDK 的形狀上，做不到的具名拒絕，而不是
+默默做別的事。
+
+- **語言與標準程式庫**：`java.nio.charset` 六種標準編碼（靠 delegating native 建構子，
+  連鎖到一個這種建構子現在具名拒絕，`TY-TYP-0123`）、欄位隱藏改成
+  `(declaringClass, name)` 身份貫穿兩個後端、行程生成（`ProcessBuilder`，無 shell、
+  三條管線、環境與逾時）、`java.nio` 的 `ByteBuffer` 與 `Selector`（非阻塞讀取沒資料時
+  回 `0`）、Base64 解碼（strict、URL-safe 與 MIME 形狀）、CSV／TOML／XML／YAML 讀寫
+  （XML 的 DOCTYPE 具名拒絕，是 XXE 的防線）、`ResourceBundle`、`Date`／`Calendar`、
+  `Collator`、`BreakIterator`，以及 SQLite JDBC 子集上的 ORM-lite。
+- **加密**：`SecureRandom`（系統 CSPRNG）與 `Mac`（HMAC）；AES 在純 Teyru 裡實作，
+  不連結 OpenSSL；RSA 簽章（PKCS#1 v1.5）與驗證對 JDK 位元組一致；X.509 解析、
+  `verify()` 與 `validateChain()`；`KeyStore` 可讀寫 JKS（與 keytool 互通），PKCS12
+  讀寫含 PBES2／PBKDF2、舊 PKCS#12 KDF 與 HMAC MAC 驗證；SHA-3 四種摘要（SHAKE 與
+  JDK 一樣具名拒絕）。工作階段 id 改用 `SecureRandom`，不再是 48 位元時鐘種子的 LCG。
+- **網路**：HTTP/2 從循序子集長成多路複用、流量控制視窗補給與 trailers，含 HPACK
+  定容、stream-id 檢驗與 GOAWAY；HTTP/3 經 ngtcp2 的 dlopen binding 跑在 QUIC 上
+  （ALPN `h3`、0-RTT 早期資料與 session ticket、連線遷移、對端緩衝的硬上限），同一份
+  binding 同時服務 ngtcp2 1.16 與 1.22；缺少程式庫時具名拒絕。SSE 補上伺服器端。
+- **併發**：`CompletableFuture` 補齊組合端（`whenComplete`、`thenCombine`、either 形狀、
+  `orTimeout`／`completeOnTimeout`）、`Phaser`、`ExecutorCompletionService`、
+  `ReentrantReadWriteLock`、`Exchanger`、三種欄位更新器、`TimeUnit` 與 `ThreadFactory`、
+  非同步通道、`ForkJoinPool` 與平行串流終端；執行緒面補上 `Thread.State`、優先級、
+  `holdsLock`、`onSpinWait`、未捕捉例外處理器與 `join(long)`。
+- **文字與 locale**：regex 補齊 Java 表面——lookaround、backreference、具名群組、
+  possessive 量詞、atomic 群組、行內與範圍 flag、`\p{...}` 與 `&&` 交集（其餘具名拒絕）；
+  locale 資料改從 OpenJDK 21 讀出，47 個 locale 的數字／日期／時間格式、貨幣、minus、
+  AM/PM、era 與數字系統都照資料走，含立陶宛語大小寫規則。
+- **執行期與效能**：`Throwable` 堆疊追蹤可解析 ELF symtab，`-g` 建置下還有 DWARF
+  `.debug_line` 給出檔名與行號；SIGPROF 取樣 profiler（5 ms、無配置無鎖）；JDBC 經
+  dlopen 載入 SQLite、不連結也不需要標頭。效能面：GC 的 block-start 圖改成需求建置
+  （暫停總時約降五倍）、大型配置延遲取得、frame copy temp 不再各自註冊、prune 可達性
+  改為按 slot 索引（`bench_loop` 長跑 1.80 → 1.15 s、`emit webapp` 產出少 43%）。
+- **Windows**：QUIC 轉譯單元補上 `TYPLAT_WANT_SOCKETS`，windows/amd64 跨編譯從
+  0/375 變成 360/375（其餘是具名 TLS 拒絕）；mingw 的 `EAGAIN`／`EWOULDBLOCK` 與
+  `EINPROGRESS` 數字差異改為映射，`t324_nio` 在 Wine 下通過。
+
 ---
 
 ## 0.5.x：工具鏈
@@ -318,7 +361,7 @@ GraalVM 的 `native-image` 對照**未測**（這台機器上沒有 GraalVM）�
 ## 3. 還沒實作
 
 完整的清單在 [docs/language.md](/docs/language) §13，與標準程式庫的缺口在同頁 §11；
-執行期與執行緒的已知限制在 `AGENTS.md` §10。這一頁不複製它們，只說方向：
+執行期與執行緒的已知限制在 `AGENTS.md` §10。這一頁不複製它們，只說方向。在 0.4.0：
 
 - checked exception 沒有編譯期檢查；
 - `sealed` 的 `permits` 子句沒有被驗證（switch 窮盡性因此要求 `default`）；

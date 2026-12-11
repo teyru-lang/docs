@@ -197,8 +197,8 @@ enum 参数与返回值、`defaultValue`。
 收下一个连接。
 
 工作者是 **cached** 形状（`lib/37_executor.teyru`）：闲下来一秒就结束，工作来了而没有
-闲置的就再开一条。这是运行时的性质，不是调参选择——这里没有 daemon 线程，所以固定大小
-的池子会让「服务一个连接就从 `main` 回来的程序」永远结束不了。
+闲置的就再开一条。这是运行时的性质，不是调参选择——池中的工作线程不是 daemon 线程，
+所以固定大小的池子会让「服务一个连接就从 `main` 回来的程序」永远结束不了。
 
 并发有三个上限，三个都是客户端碰得到的数字：
 
@@ -455,7 +455,8 @@ serving.join()
    `Accept-Encoding` 与 gzip——而且那要处理函数先把 `gzipBody` 打开。brotli、deflate
    等其他编码没有。
 4. **会话活在进程里。** 两个进程后面接同一个服务时，请求要回到产生会话的那一个；
-   会话 id 是 `java.util.Random` 的 128 位，对单一服务器够用，不是密码学来源。
+   会话 id 是经 `lib/49` 的 `SecureRandom` 产生的 128 位——会话 id 是 bearer credential，
+   不同于以 `java.util.Random`（48 位 LCG）产生的 id。
 5. **web 层没有 SSE 端点。** multipart 上传与验证注解都有了，见上面两节；
    `lib/65_sse.teyru` 另外提供 `EventSource` 客户端与一次服务一条连接的
    `SseServer`，但没有接进 `HttpServer` 的路由。

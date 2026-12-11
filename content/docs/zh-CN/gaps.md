@@ -43,7 +43,7 @@ description: "标准库之外、一个真实程序会撞到的整层能力：哪
 
 | 能力 | 现况 |
 |---|---|
-| 正则表达式 | **有**：环视、反向引用、具名组、占有量词、原子组、旗标、`\p{...}`；`\G`／`\R`／`\X`／POSIX 类别是具名拒绝 |
+| 正则表达式 | **有**：环视、反向引用、具名组、占有量词、原子组、旗标、`\p{...}`；`\h`／`\H`／`\v`／`\V`、具名子集以外的 `\p{...}`（含区块）是具名拒绝 |
 | JSON | **有**：树状 API、Gson 形状的绑定、串流的 `JsonReader`／`JsonWriter` |
 | 地区化 | **有**：`Locale` 带着 47 个 locale 的数字、百分比、货币、日期 pattern、名称、纪元与数字系统（全部读自 OpenJDK 21，`t335_locale_table` 逐行对照）；**唯一的刻意差异**是不输出 bidi 控制字符（U+061C／U+200E／U+200F）。`ResourceBundle` **有子集**（`lib/77`：只载 `.properties` 文件、从工作目录找（非 classpath）、无 compiled class bundle、无 `ResourceBundleControl`，候选链为请求 locale→默认 locale→root）；`Collator` **有子集**（`lib/79`：四个强度，root 规则套用所有 locale，折叠表涵盖 Latin-1 与 Latin Extended-A，表外代码顺序比较，无 de 电话簿序、拼音序等 exotic tailoring）；`BreakIterator` **有子集**（`lib/80`：简化 UAX #29 的字符／词／句子边界，locale 参数接受但不用（root 规则）、不查字典、无 `getLineInstance`、Hangul jamo 不保持成段） |
 | Base64 | **有**：基本、URL-safe、MIME 三种编码与解码 |
@@ -75,5 +75,5 @@ description: "标准库之外、一个真实程序会撞到的整层能力：哪
 | 目标 | 现况 |
 |---|---|
 | linux/amd64 | **完整**：整套测试 |
-| linux/arm64 | **在 qemu 下有整套的结果**（2026-09-17 量的 250 项，0 不符） |
-| windows/amd64 | **交叉编译并在 Wine 下跑**（2026-10-20 量的 318 支，0 不符）；碰 TLS 的程序是具名拒绝（mingw-w64 没有 OpenSSL） |
+| linux/arm64 | **在 qemu 下有整套的结果**（2026-09-17 量的 250 项，0 不符；HEAD 现为 375 支程序） |
+| windows/amd64 | **交叉编译并在 Wine 下跑**（2026-10-20 量的 318 支，0 不符；HEAD 现为 375 支程序）；碰 TLS 的程序是具名拒绝（mingw-w64 没有 OpenSSL） |

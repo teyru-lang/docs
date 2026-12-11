@@ -106,7 +106,7 @@ class CalculatorTest {
 | 斷言 | 形式 |
 |---|---|
 | `assertEquals` | `Object`、`int`、`long`、`char`、`boolean`、`double`、`float`，另有 `assertEquals(double, double, delta)` 的容差形式 |
-| `assertNotEquals` | 與 `assertEquals` 相同的型別集合 |
+| `assertNotEquals` | `Object`、`int`、`long`、`double`、`char`、`boolean`（沒有 `float` 形式） |
 | `assertTrue`／`assertFalse`／`assertNull`／`assertNotNull` | 條件式 |
 | `assertSame`／`assertNotSame` | 參考同一性 |
 | `assertArrayEquals` | 九種元素型別（八種原生型別加 `Object[]`），訊息印出兩邊的陣列（`Arrays.toString`） |

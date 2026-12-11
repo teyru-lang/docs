@@ -223,7 +223,7 @@ listener goes on accepting.
 
 The pool is a cached one (`lib/37_executor.teyru`): a worker with nothing to do leaves after a
 second, and a new one is started when work arrives with none idle. That is a property of the
-runtime rather than a tuning choice — there are no daemon threads here, so a fixed pool of
+runtime rather than a tuning choice — pool workers are not daemon threads, so a fixed pool of
 parked workers would mean a program that served one connection and returned from `main`
 never exits.
 
@@ -527,8 +527,8 @@ thread, the main thread as the client, a round trip inside one program.
    turn `gzipBody` on first. brotli, deflate and the other codings are not there.
 4. **Sessions live in the process.** With two processes behind one address a
    request has to come back to the one that made the session, and the id is 128
-   bits of `java.util.Random` — enough for one server, not a cryptographic
-   source.
+   bits from `SecureRandom` (`lib/49`) — a session id is a bearer credential,
+   unlike one built on `java.util.Random`, a 48-bit LCG.
 5. **No SSE endpoint in the web layer.** Multipart uploads and validation
    annotations are both there, in the two sections above; `lib/65_sse.teyru`
    provides an `EventSource` client and a one-connection-at-a-time `SseServer`

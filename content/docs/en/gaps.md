@@ -45,7 +45,7 @@ without a measurement are not written here.
 
 | Capability | Status |
 |---|---|
-| Regular expressions | **Present**: lookaround, backreferences, named groups, possessive quantifiers, atomic groups, flags, `\p{...}`; `\G`/`\R`/`\X`/POSIX classes are refused by name |
+| Regular expressions | **Present**: lookaround, backreferences, named groups, possessive quantifiers, atomic groups, flags, `\p{...}`; `\h`/`\H`/`\v`/`\V`, `\p{...}` beyond the named subset (including blocks) are refused by name |
 | JSON | **Present**: tree API, Gson-shaped binding, `JsonReader`/`JsonWriter` streaming |
 | Localization | **Present**: `Locale` carries 47 locales' number, percent, currency, date and time patterns, names, eras and digit systems (all read out of OpenJDK 21; `t335_locale_table` compares all 47 line by line); the one deliberate difference is that bidi control characters (U+061C/U+200E/U+200F) are not emitted. `ResourceBundle` **present as a subset** (`lib/77`: `.properties` bundles only, searched in the working directory rather than a classpath, no compiled class bundles, no `ResourceBundleControl`; the candidate chain is requested locale, then default locale, then root); `Collator` **present as a subset** (`lib/79`: the four strengths, root rules for every locale, a folding table covering Latin-1 and Latin Extended-A with code-point order outside it, no exotic tailorings such as German phonebook or pinyin order); `BreakIterator` **present as a subset** (`lib/80`: simplified UAX #29 character, word and sentence boundaries, the locale argument accepted and ignored (root rules), no dictionary, no `getLineInstance`, Hangul jamo sequences not kept together) |
 | Base64 | **Present**: basic, URL-safe and MIME, both directions |
@@ -77,5 +77,5 @@ These are not to-dos; they are product-contract trade-offs, kept on this page:
 | Target | Status |
 |---|---|
 | linux/amd64 | **Complete**: the whole suite |
-| linux/arm64 | **The whole suite under qemu** (250 items measured 2026-09-17, 0 mismatches) |
-| windows/amd64 | **Cross-compiled and run under Wine** (318 programs measured 2026-10-20, 0 mismatches); programs that touch TLS are refused by name (mingw-w64 ships no OpenSSL) |
+| linux/arm64 | **The whole suite under qemu** (250 items measured 2026-09-17, 0 mismatches; 375 programs at HEAD) |
+| windows/amd64 | **Cross-compiled and run under Wine** (318 programs measured 2026-10-20, 0 mismatches; 375 programs at HEAD); programs that touch TLS are refused by name (mingw-w64 ships no OpenSSL) |

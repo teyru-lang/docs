@@ -227,9 +227,12 @@ macOS ships SecureTransport — both are refused **before any output file is wri
 message naming the target, the reason and the targets that would work, rather than being left
 to the linker to say `undefined reference to SSL_CTX_new` (which would name a symbol in a
 library the author of the program never mentioned). What is refused is the **program**: as
-soon as reachable code can reach this layer it does not build, and reachability is computed
-from the generated C, so a program that uses reflection (carrying a table naming every class)
-counts as reaching it even if it never calls TLS.
+soon as the program's own reachable code can reach this layer it does not build. Reachability
+is computed from the generated C, twice: the emitter marks the lines that only reflection
+walks (the class table and the member-table attachments), and for this question those
+references are not followed, so a program that merely reflects no longer pulls in OpenSSL —
+nor is refused for lacking it — even though its tables name every class; one that really
+calls a TLS entry point still does.
 
 That is everything someone implementing a native method in C needs to know: this layer is not
 a header you can include, it is a runtime file, and whether it goes into the executable is

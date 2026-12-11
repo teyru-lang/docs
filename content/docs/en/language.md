@@ -862,9 +862,8 @@ have — and each of those is a decision rather than unfinished work: `MessageDi
 SHA-512/256 or SHAKE, because `getInstance` would rather throw `NoSuchAlgorithmException` than answer with a
 digest the caller did not name (the SHA-3 family is in `lib/75`, not this entry); `shutdownNow` does not interrupt a running task (there is
 no `mayInterruptIfRunning`, even though `Thread.interrupt` exists); a leap-second file is
-refused because this
-language has no `interrupt`; a leap-second file is refused because an answer 27 seconds wrong
-is worse than none; and `TimeZone.getDisplayName` is not implemented because this library has no
+refused because an answer 27 seconds wrong is worse than none; and
+`TimeZone.getDisplayName` is not implemented because this library has no
 CLDR locale data (`Date`/`Calendar` and the `TimeZone` slice themselves are in `lib/78`).
 
 Reflection is there (`java.lang.reflect`, §11). What it does not have: generic type

@@ -197,8 +197,8 @@ OpenSSL。W9 之後「碰得到」算的是**程式自己的呼叫圖**（反射
 listener 照樣收下一個連線。
 
 工作者是 **cached** 形狀（`lib/37_executor.teyru`）：閒下來一秒就結束，工作來了而沒有
-閒置的就再開一條。這是執行期的性質，不是調校選擇——這裡沒有 daemon 執行緒，所以固定
-大小的池子會讓「服務一個連線就從 `main` 回來的程式」永遠結束不了。
+閒置的就再開一條。這是執行期的性質，不是調校選擇——池中的工作執行緒不是 daemon 執行緒，
+所以固定大小的池子會讓「服務一個連線就從 `main` 回來的程式」永遠結束不了。
 
 並發有三個上限，三個都是客戶端碰得到的數字：
 
@@ -457,7 +457,8 @@ serving.join()
    `Accept-Encoding` 與 gzip——而且那要處理函式先把 `gzipBody` 打開。brotli、deflate
    等其他人編碼沒有。
 4. **會話活在行程裡。** 兩個行程後面接同一個服務時，請求要回到產生會話的那一個；
-   會話 id 是 `java.util.Random` 的 128 位元，對單一伺服器夠用，不是密碼學來源。
+   會話 id 是經 `lib/49` 的 `SecureRandom` 產生的 128 位元——會話 id 是 bearer credential，
+   不同於以 `java.util.Random`（48 位元 LCG）產生的 id。
 5. **web 層沒有 SSE 端點。** multipart 上傳與驗證註解都有了，見上面兩節；
    `lib/65_sse.teyru` 另外提供 `EventSource` 客戶端與一次服務一條連線的
    `SseServer`，但沒有接進 `HttpServer` 的路由。

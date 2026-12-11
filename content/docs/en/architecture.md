@@ -30,7 +30,8 @@ Native executable
 
 ## Newlines as Statement Terminators
 
-Teyru has no semicolons. The lexer does not produce NEWLINE tokens; instead it records
+Statements end at a newline; semicolons are accepted and ignored — canonical style
+omits them. The lexer does not produce NEWLINE tokens; instead it records
 on every token whether a newline preceded it. The parser uses two things to decide
 whether a statement ends:
 
