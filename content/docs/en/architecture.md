@@ -131,7 +131,11 @@ the pruning off it is 1,427,496, so the number is still the pruning's — `t84_s
 **W14's frame maps** (a registration block in every generated function, 51% more generated C)
 plus a `CharSequence` step backwards in 2026-10 — two default methods that pulled the whole
 stream library into every program, since fixed; see the size section of
-[docs/index.md](/en/docs).
+[docs/index.md](/en/docs). Measured again on 2026-12-11: hello **100,640**,
+`t84_sealed_switch` **136,624**, `t133_arrow_blocks` **113,408**, `t51_java25_tour`
+**832,224**, `t146_reflect` **1,839,808** — frame maps are now elided whole for leaf and
+factory bodies and static-root registrations are pruned by the same fixpoint, so the
+growth there is the standard library growing (lib/63–83), not weaker pruning.
 
 **The floor.** The C the pruned hello world emits has 628 vtable arrays; every one still
 answers slots 0, 1 and 2, and exactly one has a filled slot at index 3 or above (`Class`'s
@@ -273,7 +277,9 @@ rest are 1.1 to 6.8 times slower); what it wins is startup (27.6 times) and memo
 - Marking: `tyclass.refoffs` lists the reference field offsets that need to be traced for each class; arrays use the `refs` flag.
 - **Threads**: the runtime keeps one registry entry per thread (`internal/runtime/src/tyrt_thread.c`),
   and a collection stops every thread first and then scans each stack, so the stop is world-wide.
-  The protocol is **cooperative**: the stop points are the top of a loop body, the allocation slow
+  The protocol is **cooperative**: the stop points are the top of a loop body (a bounded inner loop
+with a literal bound of at most 4096 trips whose counter width holds the bound may skip its own
+poll while nested inside a polling outer loop, so the delay stays bounded), the allocation slow
   path, the wait for the heap lock, sleep/join/monitor waits, the start of a thread, and **every
   platform call that waits** -- socket `recv`/`send`/accept/connect, the TLS handshake and
   `SSL_read`/`SSL_write`, a line read from the console, and the file read and write loops. That last

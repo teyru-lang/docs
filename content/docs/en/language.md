@@ -601,7 +601,8 @@ and `getState()` report NEW/RUNNABLE/BLOCKED/WAITING/TIMED_WAITING/TERMINATED, r
 runtime at each wait point; and `Object.wait()` (no argument) is present beside `wait(long)`.
 
 The collector is a **cooperative** stop-the-world, and that is the limitation worth
-knowing: safepoints are the top of every loop body (which the generator emits), the
+knowing: safepoints are the top of every loop body (which the generator emits; a bounded inner loop with a literal
+bound of at most 4096 trips nested in a polling outer loop may skip its own), the
 allocation slow path, waiting on the heap lock, and every call that blocks. So a thread
 that neither loops nor allocates nor blocks (one stuck in a native `read()`, say) makes a
 collection wait for it to come back. Allocation in a single-threaded program is

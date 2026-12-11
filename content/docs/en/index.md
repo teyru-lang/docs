@@ -50,24 +50,25 @@ into `opt`, `llc` or a custom pass; `./teyru emit` prints the generated C.
 ## Why it is faster than the JVM
 
 Measured on one machine (nobara-pc, AMD Ryzen 7 5700X (8c/16t), 31 GB, linux/amd64,
-clang 22.1.8, OpenJDK 21.0.11 Temurin at default flags; `RUNS=5 JAVA=1 sh scripts/bench.sh`,
-best of five per row, `-O2`, **whole-program wall clock including process start**, both sides
-given the same scale argument, compiler from `130565a`). The script now prints its own method
+clang 22.1.8, OpenJDK 21.0.11 Temurin at default flags; `JAVA=1 sh scripts/bench.sh`,
+best of three per row, `-O2`, **whole-program wall clock including process start**, both sides
+given the same scale argument, compiler tree `5e140d7`, measured 2026-12-11, with the one-minute
+load entering at 2.06 and leaving at 3.02). The script prints its own method
 header -- host, arch, core count, tree, `RUNS`/`JAVA`/`-O2`, and the 1/5/15-minute load entering
-and leaving -- so that output is the method of record and is not restated here.
+and leaving -- so that output is the method of record.
 
 **Short scale** (each program's own default; a large part of what this group measures is startup):
 
 | Program | Teyru | Java | Teyru/Java |
 |---|---|---|---|
-| `bench_alloc` | 0.1920 s | 0.0327 s | 0.17x the time |
-| `bench_escape` | 0.4571 s | 0.1070 s | 0.23x |
-| `bench_fib` | 0.0080 s | 0.0288 s | **3.60x faster** |
-| `bench_invoke` | 1.7531 s | 0.2592 s | 0.15x |
-| `bench_loop` | 0.0431 s | 0.0474 s | 1.10x faster |
-| `bench_oop` | 0.0146 s | 0.0288 s | 1.97x faster |
-| `bench_string` | 0.0120 s | 0.0569 s | **4.74x faster** |
-| `bench_string_cjk` | 0.0146 s | 0.0806 s | **5.52x faster** |
+| `bench_alloc` | 0.1676 s | 0.1834 s | **1.09x faster** |
+| `bench_escape` | 0.2541 s | 0.2477 s | 0.97x (Java 3% faster) |
+| `bench_fib` | 0.1598 s | 0.1795 s | **1.12x faster** |
+| `bench_invoke` | 0.4030 s | 0.4099 s | **1.02x faster** |
+| `bench_loop` | 0.1775 s | 0.2018 s | **1.14x faster** |
+| `bench_oop` | 0.1606 s | 0.1818 s | **1.13x faster** |
+| `bench_string` | 0.1638 s | 0.2328 s | **1.42x faster** |
+| `bench_string_cjk` | 0.1609 s | 0.2341 s | **1.45x faster** |
 
 **A note on the method: run the control.** Two rows in this section once read "what the other
 side's compiler did" as our own result or as their cost (one measured a miscompiling build, the
@@ -83,14 +84,14 @@ invoke 200000000 calls, plus `bench_escape`):
 
 | Program | Teyru | Java | Teyru/Java | Peak RSS (Teyru) |
 |---|---|---|---|---|
-| `bench_alloc` | 7.6013 s | 0.2054 s | **37x the time** (below) | 4,240 kB |
-| `bench_escape` | 0.9186 s | 0.1539 s | **6.0x** | 8,604 kB |
-| `bench_fib` | 1.8511 s | 1.8044 s | 1.03x (a tie) | 4,292 kB |
-| `bench_invoke` | 17.6147 s | 1.8807 s | **9.4x** | 8,664 kB |
-| `bench_loop` | 2.0201 s | 1.0075 s | **2.0x** | 4,292 kB |
-| `bench_oop` | 3.0662 s | 0.3657 s | **8.4x** (below) | 4,364 kB |
-| `bench_string` | 0.5242 s | 0.3826 s | **1.4x** | 8,600 kB |
-| `bench_string_cjk` | 0.1783 s | 0.1610 s | 1.1x | 8,856 kB |
+| `bench_alloc` | 0.6803 s | 0.3627 s | **Java 1.9x** (below) | 2,324 kB |
+| `bench_escape` | 0.3443 s | 0.3001 s | **Java 1.15x** | 6,552 kB |
+| `bench_fib` | 2.2893 s | 1.9563 s | **Java 1.17x** (on this loaded run) | 2,072 kB |
+| `bench_invoke` | 2.6086 s | 2.0408 s | **Java 1.28x** | 6,540 kB |
+| `bench_loop` | 1.1978 s | 1.1692 s | near tie (Java 1.02x) | 2,324 kB |
+| `bench_oop` | 0.4413 s | 0.5180 s | **Teyru 1.17x faster** (below) | 2,212 kB |
+| `bench_string` | 0.4197 s | 0.4331 s | **Teyru 1.03x faster** | 6,592 kB |
+| `bench_string_cjk` | 0.2737 s | 0.3067 s | **Teyru 1.12x faster** | 6,836 kB |
 
 **HTTP throughput (2026-11-22, written down only after it was measured)**:
 `examples/webapp` built with `-O2` (10,365,056 bytes, 31.8 s) served
@@ -105,28 +106,36 @@ count is the scheduler; a quieter or busier machine gives a different number.
 
 | Metric | Teyru | Java | Gap |
 |---|---|---|---|
-| Startup, 100 runs | **0.0744 s** | 2.0684 s | **about 27.8x faster** |
-| hello executable (`-O2`, `wc -c`, measured 2026-12-11) | **100,656 B** | — | — |
-| Peak RSS (hello) | **4,400 kB** | 51,436 kB | **about 11.7x less** |
+| Startup, 100 runs | **0.2296 s** | 2.2038 s | **about 9.60x faster** |
+| hello executable (`-O2`, `wc -c`, measured 2026-12-11) | **101,656 B** | — | — |
+| Peak RSS (hello) | **2,280 kB** | 43,344 kB | **about 19.0x less** |
 
-**The long scale is the only group that can support a throughput conclusion, and it says Teyru wins
-no column.** `fib(44)` is a tie (Java 2.6% faster) and every other row goes to Java: `loop` 2.0x,
-`string` 1.4x, `oop` 8.4x, `alloc` 37x, `invoke` 9.4x. The short scale looks the opposite because
-most of that number is JVM startup (about 20 ms against 0.75 ms on this machine), which is a
-difference in startup, not in throughput.
+**The long scale is the only group that can support a throughput conclusion.** On the long scale
+Teyru now wins `oop`, `string` and `string_cjk`, is near parity on `loop`/`escape`/`fib`/`invoke`
+(Java ahead by 2–28% on this loaded run), and still trails on `bench_alloc` (Java 1.9x: its loop is
+closed-form scalar-replaced, ours still executes the promoted stores). Most of the short scale's gap
+is JVM startup (about 22 ms against about 2.3 ms on this machine, dividing the 100-run total),
+which is a difference in startup, not in throughput.
 
-**This version's long-run numbers are much worse than the 2026-09-17 set, and the reason is a
-correctness trade made on purpose.** Precise GC roots make every function that can allocate register
-its frame (a frame map), and **a function with a frame cannot be inlined**: the frame's address is
+**That version's long-run numbers were much worse than the 2026-09-17 set, and the reason was a
+correctness trade made on purpose -- this is that history, and where it stands today.** Precise GC
+roots make every function that can allocate register its frame (a frame map), and **a function with
+a frame cannot be inlined**: the frame's address is
 part of the map, so an inlined copy would describe somebody else's frame. `bench_alloc`'s inner loop
 calls `new Cell(i)` and `Cell.value()` every round; those two small methods used to be inlined and
 are now real calls. `TEYRU_NO_FRAME_MAPS=1` (a measurement switch, not a shippable setting)
-measures 1.39 s on the same tree. Registering pointers to C primitives and to objects laid out in
-the frame has been fixed, which took `bench_loop` from 2.91 s back to 2.02 s; `bench_string`
-improved from 0.750 s to 0.524 s on the one-allocation concat chain.
+measured 1.39 s on the same tree at the time. Registering pointers to C primitives and to objects
+laid out in the frame has been fixed, which took `bench_loop` from 2.91 s back to 2.02 s then, and
+`bench_string` improved from 0.750 s to 0.524 s then on the one-allocation concat chain — that is
+the history of that regression. Today (2026-12-11) leaf/factory/caller-rooted frame elision and
+bounded-loop safepoint elision have landed: `bench_loop`'s long run is 1.1978 s, at parity
+(Java 1.02x), and `bench_oop` has reversed, with Teyru 1.17x faster on the long run. On
+`bench_string`, the one-allocation concat (`ty_str_concatV`) now puts the long row ahead of Java on
+this run (Teyru 1.03x faster).
 
 **The `bench_alloc` row measures two different things, so it carries a note rather than a
-number.** Same program (`examples/bench_alloc.teyru` and `.java` are the same shape line for line),
+number.** The table below is the earlier control measurement (history, not this 2026-12-11 run):
+the same program (`examples/bench_alloc.teyru` and `.java` are the same shape line for line),
 fifty million iterations:
 
 | | Time | Per iteration |
@@ -138,11 +147,11 @@ fifty million iterations:
 0.6 ns per "allocation" is faster than one memory write, so nothing is being allocated: HotSpot's
 escape analysis scalarised the object away. **With the JIT off the same program at the same scale
 takes Java 1.92 s against Teyru's 0.09 s, so on allocation Teyru is about 20x faster** -- not the
-6.85x slower the table shows. That row compares Teyru really allocating against Java having the
-allocation optimised away, so its 0.15x on the right cannot be read as an allocator verdict.
+Java 1.9x today's long table shows. That row compares Teyru really allocating against Java having
+the allocation optimised away, so its figure on the right cannot be read as an allocator verdict.
 
 **To survive both compilers' optimisers the objects have to escape** (into an array, say), which is
-why `bench_invoke`'s 0.46x is trustworthy -- and the `-Xint` column is the honest reference for what
+why `bench_invoke`'s long result (Java 1.28x) is trustworthy -- and the `-Xint` column is the honest reference for what
 Java pays per allocation. Separately, `TEYRU_GCTRACE=1` prints not one collection during that long
 run, because escape analysis keeps the `Cell` on the stack: **that row is not a collector
 measurement either.**
@@ -151,7 +160,8 @@ measurement either.**
 eliminated and the row is real -- but Java's `shapes[i].area()` is a two-type call site and the JIT
 inlines both, so the row measures **Teyru's dispatch against Java's specialised dispatch**. That is
 exactly the gap W14's item 2 exists to close (a monomorphic inline cache or a cached itab); it should
-not read as "Java's interface calls are inherently twice as fast".
+not read as "Java's interface calls are inherently twice as fast". On the 2026-12-11 run the row has
+reversed: Teyru is 1.17x faster than Java on the long scale.
 
 **An old peak-RSS number may be broken.** The harness used to run the program as
 `/usr/bin/time -v timeout LIMIT prog`, measuring the outer `timeout`, which floors every reading
@@ -159,9 +169,10 @@ at about 9.9 MB (a real 12x difference would print as 9,904 kB against 50,832 kB
 today; the row above measures the program itself, and takes the **largest** of the five runs
 (a peak is a maximum, not a best).
 
-`bench_loop` is 0.53x on the short scale and 1.13x on the long one, the same startup difference
-again; both keep the cost of the safepoint check (one per loop back edge), which is the
-deliberate price of a stop-the-world collector -- see [docs/language.md](/docs/language) §11.
+`bench_loop` is 1.14x faster on the short scale today and at parity on the long one (Java 1.02x),
+with startup again part of the difference; ordinary loops keep the cost of the safepoint check (one
+per loop back edge), which is the deliberate price of a stop-the-world collector (bounded-loop
+safepoint elision has landed -- see above) -- see [docs/language.md](/docs/language) §11.
 
 **The size row is a strength again, and the reason for the number is specific.** It is the
 hello world from "Getting started" (`System.out.println("Hello, Teyru!")`) built with `-O2`
@@ -192,13 +203,13 @@ already contained the library. Removing those two defaults from the interface on
 **The number only means anything with its optimisation level.** The same hello world is
 233,680 bytes at `-O0`, 209,472 at `-O1`, 97,888 at `-O2` and 106,032 at `-O3` on 2026-10-16;
 measured again on 2026-12-11 the same program is `-O0` 311,184, `-O1` 277,776,
-`-O2` 100,656 and `-O3` 104,560 — the `-O0`/`-O1` growth is the standard library growing
+`-O2` 101,656 and `-O3` 104,560 — the `-O0`/`-O1` growth is the standard library growing
 (the cached path reads the unpruned library unit), while `-O2` is still dominated by pruning;
 this row and `scripts/bench.sh` both use `-O2`, which is the default.
 
 Before and after, on one machine with `-O2`, measured with `wc -c`: a hello world goes
 501,072 before any pruning -> 95,832 with the first version -> 55,920 with the second ->
-100,656 measured on 2026-12-11; `t84_sealed_switch` is 136,624 (521,456 before, 113,904 with the first
+101,656 measured on 2026-12-11; `t84_sealed_switch` is 136,624 (521,456 before, 113,904 with the first
 version), `t133_arrow_blocks` 113,408 (509,536, 105,688) and `t51_java25_tour` 832,224
 (523,696, 438,560), with their output byte-identical throughout. **A program that reflects
 also benefits from the reflection-reachability pruning**: `t146_reflect` measured 1,839,808 bytes on 2026-12-11
@@ -234,9 +245,9 @@ decide — and a wrong answer there is a jump to `NULL` rather than a wasted byt
    fields to registers and deletes the object, the same result a JVM gets from scalar
    replacement. The evidence for that path is that `bench_alloc`'s long run under
    `TEYRU_GCTRACE=1` prints **not one collection**; it does not make `bench_alloc` win on
-   time (Java is 6.8x faster on the long scale -- see the table above), because that row's
-   work is allocation itself, and HotSpot's TLAB bump plus generational collection do it
-   faster.
+   time (Java is 1.9x faster on the long scale -- see the table above), because that row's
+   work is allocation itself and HotSpot scalar-replaces its loop, while ours still executes
+   the promoted stores.
 5. **Allocation and bounds checks take an inlined fast path.** `ty_alloc` bumps a
    pointer inline in the header, array access only calls the slow path when it must,
    the collector releases chunks that are completely empty, and class initialisation
@@ -247,13 +258,14 @@ decide — and a wrong answer there is a jump to `NULL` rather than a wasted byt
 method that creates them. An object stored into a field, an array, a return value or
 another object still goes to the heap and the mark-and-sweep collector, and HotSpot's
 generational assumption makes long-lived, repeatedly-collected objects its home ground.
-That is not a prediction: the long table above is that workload, and Teyru wins none of
-its six rows (`bench_alloc` set aside -- see above, that row measures two things) -- **everything a
-compiler can decide at compile time Teyru already decides;
-the gap that is left lives in the runtime's allocator and collector**. The short group's
-advantage is startup, not throughput. Every number is reproducible with
-`RUNS=5 JAVA=1 sh scripts/bench.sh`, which measures the eight programs, the 100 startups,
-the executable size and the peak RSS, best of five on the machine above.
+That is not a prediction: the long table above is that workload, and on the 2026-12-11 run
+Teyru wins `oop`, `string` and `string_cjk`, is near parity on `loop`/`escape`/`fib`/`invoke`
+(Java 2–28% ahead), and still trails on `bench_alloc` (Java 1.9x; `bench_alloc` set aside --
+see above, that row measures two things) -- **everything a compiler can decide at compile time
+Teyru already decides; the gap that is left lives in the runtime's allocator and collector**.
+The short group's advantage is startup, not throughput. Every number is reproducible with
+`JAVA=1 sh scripts/bench.sh`, which measures the eight programs, the 100 startups,
+the executable size and the peak RSS, best of three on the machine above.
 
 The size row measures a hello world, and its number is the one that will change when the
 pruning is in the compiler: what the script measures is what the compiler produced from the
