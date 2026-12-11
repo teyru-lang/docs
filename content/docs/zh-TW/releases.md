@@ -3,6 +3,22 @@ title: "版本與變更"
 description: "Teyru 的版本：0.6.0 是標準程式庫的廣度（加密、HTTP/2 與 HTTP/3、併發、文字與 locale）；0.5.x 是工具鏈（fmt／lsp／test、快取與平行建置、虛擬執行緒）；0.4.0 是正確性版本。"
 ---
 
+## 0.6.1：效能與修復
+
+- **框架地圖減負**：leaf 與 factory 函式整段不建 frame map、caller-rooted 函式只靠呼叫者的
+  字、copy 暫存與 stack-object 指標不再登記；`bench_oop` 長跑 3.07s → 0.28s（本機低於 Java），
+  `bench_loop` 回到與 Java 平手。有界內層迴圈（≤4096 次、計數器寬度容得下時）可在外層迴圈內
+  省略安全點檢查；連鎖到 native-delegating 建構子一律編譯期拒絕（`TY-TYP-0123`）。
+- **GC 與配置**：block-start 圖改需求建置，收集暫停總和降約 5–7 倍；mark stack 與 profiler
+  ring 改首次使用才配置。static-root 註冊行由同一 fixpoint 剪掉（hello 執行檔 `-O2` 在
+  2026-12-11 量測是 101,656 位元組）。
+- **字串與反射**：concat 鏈一次配置，`bench_string` 長跑反超 Java；反射 invoke 不再每呼叫付
+  setjmp（`ty_throw` 上的包裝鏈），autobox 走 runtime 直盒，`bench_invoke` 長跑（牆鐘）
+  17.61s → 2.61s（同機 Java 2.04s）。
+- **修復**：ngtcp2 1.16 與 1.22 同一綁定可跑（callbacks 只傳雙方都懂的 V2 前綴）；Windows
+  交叉建置 0/375 → 360/375（`TYPLAT_WANT_SOCKETS`、EWOULDBLOCK／EINPROGRESS 映射）；
+  虛擬執行緒上的 invoke 包裝恢復；SQL 被動 getter 在關閉後正確報錯。
+
 ## 0.6.0：標準程式庫的廣度
 
 `0.5.x` 補齊工具鏈；`0.6.0` 補的是**一個真的程式會碰到的標準程式庫表面**：加密與

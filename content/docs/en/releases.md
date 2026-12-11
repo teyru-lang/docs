@@ -3,6 +3,27 @@ title: "Releases"
 description: "Teyru's releases: 0.6.0 is standard-library breadth (crypto, HTTP/2 and HTTP/3, concurrency, text and locale); 0.5.x is the toolchain (fmt/lsp/test, cached and parallel builds, virtual threads); 0.4.0 is the correctness release."
 ---
 
+## 0.6.1: performance and fixes
+
+- **Frame maps slimmed**: leaf and factory bodies emit no frame map at all, caller-rooted bodies
+  rely on the caller's words, and copy/stack-object pointer temps are no longer registered;
+  `bench_oop` long goes 3.07s to 0.28s (below the JDK on this machine) and `bench_loop` is back
+  to parity. A bounded inner loop (at most 4096 trips whose counter width holds the bound) may
+  skip its poll inside a polling outer loop; chaining to a native-delegating constructor is a
+  compile-time refusal (`TY-TYP-0123`).
+- **GC and allocation**: block-start maps are built on demand (collection pause totals down
+  roughly 5-7x); the mark stack and profiler ring allocate on first use. Static-root
+  registrations are pruned by the same fixpoint (the hello executable at `-O2` measured
+  101,656 bytes on 2026-12-11).
+- **Strings and reflection**: concat chains allocate once, putting `bench_string` long ahead of
+  the JDK; reflective invoke no longer pays a setjmp per call (a wrap chain on `ty_throw`), and
+  autoboxing goes through runtime helpers — `bench_invoke` long (wall clock) 17.61s to 2.61s
+  against the JDK's 2.04s on the same machine.
+- **Fixes**: one ngtcp2 binding now serves 1.16 and 1.22 (callbacks pass only the shared V2
+  prefix); the Windows cross-build went from 0/375 to 360/375 (`TYPLAT_WANT_SOCKETS`, the
+  EWOULDBLOCK/EINPROGRESS mappings); invoke wrapping works on virtual threads again; closed
+  SQL objects' passive getters throw as JDBC requires.
+
 ## 0.6.0: standard-library breadth
 
 `0.5.x` filled in the toolchain; `0.6.0` fills in **the standard-library surface a real
