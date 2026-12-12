@@ -817,6 +817,17 @@ nothing; the timeout must be a `SocketTimeoutException` and not be read as end o
 | `com.google.gson` | `lib/10`, `lib/19` | Gson's tree API, plus an object binding that reads the class's fields at run time (see [docs/json.md](/en/docs/json)) |
 | framework | `lib/17`, `lib/18`, `lib/30`, `lib/33`, `lib/34`, `lib/36` | A Spring-shaped container and web layer: `SpringApplication.run`, `application.properties` with `@ConfigurationProperties`/`@Profile`, `@ControllerAdvice`/`@ExceptionHandler`, `HandlerInterceptor`, static files, CORS, `ResponseEntity`, `MockServer`, HTTP/1.1 keep-alive, chunked, cookies, HEAD and OPTIONS, WebSocket (`WebSocketHandler`/`WebSocketSession` + `server.addWebSocket`), sessions (`HttpSession`/`Sessions`, with expiry), uploads (`MultipartFile`), response compression (`HttpResponse.gzipBody`, using `lib/44`'s gzip), validation (`Validation`/`ValidationException`), and an accept loop that runs on a thread (`ServerTask`) — see [docs/framework.md](/en/docs/framework) |
 
+### Numeric, buffer and stream edge cases (0.6.2)
+
+- `Arrays.sort` and `Arrays.binarySearch` use the same floating-point order: `-0.0` precedes `+0.0`, and `NaN` follows positive infinity. `Arrays.equals` treats all `NaN` values as equal but distinguishes the two zeros. `Float` and `Double` conversions to `byte` or `short` first narrow to `int`. See `t376_array_order` and `t379_number_casts`.
+- `ByteBuffer.wrap(array, offset, length)` shares the original array. Its position starts at `offset`, its limit at `offset + length`, and its capacity is `array.length`. If the operation would cross the limit, writes throw `BufferOverflowException` and reads throw `BufferUnderflowException` without a partial transfer. See `t377_buffer_views`.
+- `ByteArrayInputStream` and `DataInputStream.readFully` validate the destination range before consuming input. At EOF, `ByteArrayInputStream` returns `-1` even for a zero-byte read. See `t378_stream_ranges` and `t380_io_state`.
+- `DoubleStream` uses compensated summation for sums and averages. Use `LongStream.rangeClosed` with `limit` to read from ranges longer than `Long.MAX_VALUE`. Closing `Stream.concat` closes both sources in order. Closing it again does not rerun the handlers. See `tests/java-compat/stream_numbers.java` and `stream_close.java`.
+
+- `map.values().removeAll(c)` removes every entry whose value belongs to `c`, including duplicates and `null`. `joiner.merge(joiner)` appends the original contents once. See `t381_collection_aliases`.
+- Calling `start()` again on the same `Thread` throws `IllegalThreadStateException`. `join(0)` waits for termination; a negative timeout throws `IllegalArgumentException`. See `t383_thread_lifecycle`.
+- Lambda and method reference instances inherit from `Object`. A nested generic call can use the type established by an earlier argument, as in `Stream.concat(left, Stream.of("second"))`. See `t384_closure_object` and `tests/java-compat/nested_inference.java`.
+
 ### How names are found
 
 Simple names follow JLS 6.5.5: first look at single-type imports (which shadow a package member

@@ -14,6 +14,7 @@ compiler cooperation needed), and `lib/19_gson.teyru` with `lib/27_json_binding.
 with behavior aligned to Gson 2.10, including several details that are easy to get wrong:
 
 - `JsonNull` extends `JsonElement` rather than `JsonPrimitive`.
+- As of 0.6.2, `array.addAll(array)` appends the original elements once, without deep-copying the objects. See `t382_json_array_self_add`.
 - Parsed numbers keep the original literal, so `1e5` prints back as `1e5` and does not become `100000.0`.
 - Escaping follows Gson's substitution table: `"` and `\` are escaped, the five short forms
   `\b \t \n \f \r`, everything else below 0x20 uses `\u00xx` (lowercase hex), `/` is **not**

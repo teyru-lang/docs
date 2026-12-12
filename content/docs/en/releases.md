@@ -3,6 +3,13 @@ title: "Releases"
 description: "Teyru's releases: 0.6.0 is standard-library breadth (crypto, HTTP/2 and HTTP/3, concurrency, text and locale); 0.5.x is the toolchain (fmt/lsp/test, cached and parallel builds, virtual threads); 0.4.0 is the correctness release."
 ---
 
+## 0.6.2: standard library and native runtime fixes
+
+- `ByteBuffer.wrap` shares the source array. Writes no longer leave partial data when space runs out. Floating-point array sorting, searching and equality distinguish signed zeros and handle `NaN`.
+- Fixed close order in `Stream.concat`, floating-point summation in streams, and a nonterminating `JsonArray.addAll` when adding an array to itself.
+- Fixed nested generic call inference and Lambda object inheritance on the LLVM backend. Regression cases are in `tests/programs/t376` through `t384` and `tests/java-compat`.
+- The compiler avoids repeated work in invariant integer reductions, pure recursion and string length calculations. Short runs of `scripts/bench.sh` include startup and do not measure steady-state throughput.
+
 ## 0.6.1: performance and fixes
 
 - **Frame maps slimmed**: leaf and factory bodies emit no frame map at all, caller-rooted bodies

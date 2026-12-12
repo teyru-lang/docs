@@ -3,6 +3,13 @@ title: "版本与变更"
 description: "Teyru 的版本：0.6.0 是标准库的广度（加密、HTTP/2 与 HTTP/3、并发、文本与 locale）；0.5.x 是工具链（fmt／lsp／test、缓存与并行构建、虚拟线程）；0.4.0 是正确性版本。"
 ---
 
+## 0.6.2：标准库与原生运行时修复
+
+- `ByteBuffer.wrap` 共享源数组。写入空间不足时不再留下部分数据。浮点数组排序、搜索与相等比较能区分正负零，并正确处理 `NaN`。
+- 修复 `Stream.concat` 的关闭顺序、浮点流的求和误差，以及 `JsonArray.addAll` 添加自身时无法结束的问题。
+- 修复嵌套泛型调用的类型推断，以及 LLVM 后端的 Lambda 对象继承。回归用例见 `tests/programs/t376` 至 `t384` 和 `tests/java-compat`。
+- 针对可证明不变的整数循环、纯递归与字符串长度计算减少重复工作。`scripts/bench.sh` 的短程序数字包含启动时间，不能当作稳态吞吐量。
+
 ## 0.6.1：性能与修复
 
 - **框架地图减负**：leaf 与 factory 函数整段不建 frame map、caller-rooted 函数只靠调用者的

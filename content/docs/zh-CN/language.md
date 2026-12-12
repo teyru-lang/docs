@@ -744,6 +744,17 @@ TLS」是由生成出来的 C 决定的：碰得到才编译那个文件、才�
 | `com.google.gson` | `lib/10`、`lib/19` | Gson 的树形 API，以及运行期读取类字段的对象绑定（见 [docs/json.md](/zh-CN/docs/json)） |
 | 框架 | `lib/17`、`lib/18`、`lib/30`、`lib/33`、`lib/34`、`lib/36` | Spring 形状的容器与 web 层：`SpringApplication.run`、`application.properties` 与 `@ConfigurationProperties`／`@Profile`、`@ControllerAdvice`／`@ExceptionHandler`、`HandlerInterceptor`、静态文件、CORS、`ResponseEntity`、`MockServer`，HTTP/1.1 的 keep-alive、chunked、Cookie、HEAD／OPTIONS，WebSocket（`WebSocketHandler`／`WebSocketSession` + `server.addWebSocket`），会话（`HttpSession`／`Sessions`，含超时），上传（`MultipartFile`），响应压缩（`HttpResponse.gzipBody`，用 `lib/44` 的 gzip），验证（`Validation`／`ValidationException`），以及可以放到线程上的接收循环（`ServerTask`）——见 [docs/framework.md](/zh-CN/docs/framework) |
 
+### 数值、缓冲区与流的边界行为（0.6.2）
+
+- `Arrays.sort` 和 `Arrays.binarySearch` 对浮点数采用相同的顺序：`-0.0` 在 `+0.0` 前面，`NaN` 在正无穷大之后。`Arrays.equals` 将不同的 `NaN` 视为相等，但区分两种零。`Float` 和 `Double` 转成 `byte` 或 `short` 时，先按 `int` 的范围转换。见 `t376_array_order`、`t379_number_casts`。
+- `ByteBuffer.wrap(array, offset, length)` 共享原数组，初始位置为 `offset`，上限为 `offset + length`，容量为 `array.length`。空间不足时，写入会抛出 `BufferOverflowException`，读取会抛出 `BufferUnderflowException`，不会只处理部分数据。见 `t377_buffer_views`。
+- `ByteArrayInputStream` 和 `DataInputStream.readFully` 会先检查目标范围，失败时不消耗输入。`ByteArrayInputStream` 在文件末尾读取零个字节也返回 `-1`。见 `t378_stream_ranges`、`t380_io_state`。
+- `DoubleStream` 的总和与平均值采用补偿求和。`LongStream.rangeClosed` 可配合 `limit` 读取长度超过 `Long.MAX_VALUE` 的范围。关闭 `Stream.concat` 会依次关闭两个来源，重复关闭不会再次执行处理程序。见 `tests/java-compat/stream_numbers.java`、`stream_close.java`。
+
+- `map.values().removeAll(c)` 会移除所有值属于 `c` 的条目，包括重复值和 `null`。`joiner.merge(joiner)` 只追加一次原来的内容。见 `t381_collection_aliases`。
+- 在同一个 `Thread` 上再次调用 `start()` 会抛出 `IllegalThreadStateException`。`join(0)` 等到线程结束，负数超时则抛出 `IllegalArgumentException`。见 `t383_thread_lifecycle`。
+- Lambda 和方法引用的实例继承 `Object`。嵌套泛型调用可使用前面实参已确定的类型，例如 `Stream.concat(left, Stream.of("second"))`。见 `t384_closure_object` 和 `tests/java-compat/nested_inference.java`。
+
 ### 名称怎么找
 
 简单名称照 JLS 6.5.5：先看单类型导入（它覆盖同名的包成员），再看文件自己的

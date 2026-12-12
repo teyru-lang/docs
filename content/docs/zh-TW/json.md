@@ -14,6 +14,7 @@ Teyru 的 JSON 分成兩層：`lib/10_json.teyru` 是 Gson 的**樹狀 API**（�
 行為對齊 Gson 2.10，包含幾個容易做錯的細節：
 
 - `JsonNull` 繼承 `JsonElement` 而不是 `JsonPrimitive`。
+- 自 0.6.2 起，`array.addAll(array)` 只追加一次原本的元素，不會深層複製物件。見 `t382_json_array_self_add`。
 - 解析後的數字保留原始字面量，所以 `1e5` 印回來還是 `1e5`，不會變成 `100000.0`。
 - 逸出規則照 Gson 的替換表：`"` 與 `\` 會逸出、五個短形式 `\b \t \n \f \r`、
   其餘小於 0x20 的用 `\u00xx`（小寫十六進位）、`/` **不**逸出、非 ASCII 以 UTF-8

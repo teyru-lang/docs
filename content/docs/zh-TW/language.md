@@ -742,6 +742,17 @@ TLS」是由產生出來的 C 決定的：碰得到才編譯那個檔案、才�
 | `com.google.gson` | `lib/10`、`lib/19` | Gson 的樹狀 API，以及執行期讀取類別欄位的物件綁定（見 [docs/json.md](/docs/json)） |
 | 框架 | `lib/17`、`lib/18`、`lib/30`、`lib/33`、`lib/34`、`lib/36` | Spring 形狀的容器與 web 層：`SpringApplication.run`、`application.properties` 與 `@ConfigurationProperties`／`@Profile`、`@ControllerAdvice`／`@ExceptionHandler`、`HandlerInterceptor`、靜態檔案、CORS、`ResponseEntity`、`MockServer`，HTTP/1.1 的 keep-alive、chunked、Cookie、HEAD／OPTIONS，WebSocket（`WebSocketHandler`／`WebSocketSession` + `server.addWebSocket`），會話（`HttpSession`／`Sessions`，含逾時），上傳（`MultipartFile`），回應壓縮（`HttpResponse.gzipBody`，用 `lib/44` 的 gzip），驗證（`Validation`／`ValidationException`），以及可以放上執行緒的接收迴圈（`ServerTask`）——見 [docs/framework.md](/docs/framework) |
 
+### 數值、緩衝區與串流的邊界行為（0.6.2）
+
+- `Arrays.sort` 和 `Arrays.binarySearch` 對浮點數採用相同的順序：`-0.0` 在 `+0.0` 前面，`NaN` 在正無限大之後。`Arrays.equals` 將不同的 `NaN` 視為相等，但區分兩種零。`Float` 和 `Double` 轉成 `byte` 或 `short` 時，先依 `int` 的範圍轉換。見 `t376_array_order`、`t379_number_casts`。
+- `ByteBuffer.wrap(array, offset, length)` 共用原陣列，初始位置為 `offset`，上限為 `offset + length`，容量為 `array.length`。空間不足時，寫入會丟出 `BufferOverflowException`，讀取會丟出 `BufferUnderflowException`，不會只處理部分資料。見 `t377_buffer_views`。
+- `ByteArrayInputStream` 和 `DataInputStream.readFully` 會先檢查目的範圍，失敗時不消耗輸入。`ByteArrayInputStream` 在檔尾讀取零個位元組也回傳 `-1`。見 `t378_stream_ranges`、`t380_io_state`。
+- `DoubleStream` 的總和與平均值採用補償加總。`LongStream.rangeClosed` 可搭配 `limit` 讀取長度超過 `Long.MAX_VALUE` 的範圍。關閉 `Stream.concat` 會依序關閉兩個來源，重複關閉不會再次執行處理常式。見 `tests/java-compat/stream_numbers.java`、`stream_close.java`。
+
+- `map.values().removeAll(c)` 會移除所有值屬於 `c` 的項目，包括重複值與 `null`。`joiner.merge(joiner)` 只追加一次原本的內容。見 `t381_collection_aliases`。
+- 同一個 `Thread` 再次呼叫 `start()` 會丟出 `IllegalThreadStateException`。`join(0)` 等到執行緒結束，負數逾時則丟出 `IllegalArgumentException`。見 `t383_thread_lifecycle`。
+- Lambda 與方法參照的實例繼承 `Object`。巢狀泛型呼叫可使用前面引數已確定的型別，例如 `Stream.concat(left, Stream.of("second"))`。見 `t384_closure_object` 和 `tests/java-compat/nested_inference.java`。
+
 ### 名稱怎麼找
 
 簡單名稱照 JLS 6.5.5：先看單一型別匯入（它蓋過同名的套件成員），再看檔案自己的
