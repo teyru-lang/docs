@@ -1,12 +1,9 @@
 ---
 title: "Teyru 語言參考"
-description: "Teyru 0.4 的語法與語意：原始檔與詞法、型別、宣告、原生 property、陳述式、泛型、lambda、例外與標準程式庫。"
+description: "Teyru 0.6.2 的語法與語意：原始檔與詞法、型別、宣告、原生 property、陳述式、泛型、lambda、例外與標準程式庫。"
 ---
 
-本文件描述 Teyru 0.4 的語法與語意。文件以實作為準：這裡寫的每一項語言特性都在
-`tests/programs/` 有對應的測試，`go test ./...` 會逐項驗證；標準程式庫的 API 則只涵蓋
-一部分——`tests/programs/` 用到哪些就驗哪些，沒用到的（例如 `Map.putAll`）就沒有測試在
-盯著它，測試涵蓋範圍仍不完整。
+本頁以 Teyru 0.6.2 的實作為準。語言範例見 `tests/programs/`，Java 原始碼相容性案例見 `tests/java-compat/`。這些測試不涵蓋所有 Java 語法或標準程式庫 API；已知限制見 [§13](#13-尚未實作)。
 
 - [1. 原始檔與詞法](#1-原始檔與詞法)
 - [2. 換行與敘述終止](#2-換行與敘述終止)
@@ -38,9 +35,7 @@ description: "Teyru 0.4 的語法與語意：原始檔與詞法、型別、宣�
   與 text block 都適用。這份清單以外的跳脫序列是錯誤，會得到 `TY-SYN-0011`
   （`\q` 不是 `q`）。
 
-**分號是可選的。** 敘述以換行結束，分號會被編譯器**忽略**（W7 之後；`TY-SYN-0001` 已經不再
-由這裡產生），所以一份寫著分號的 `.teyru` 或未修改的 `.java` 都編得過。字串、字元、註解與
-text block 內的分號照舊是資料。
+**分號可省。** 在 `.teyru` 和 `.java` 中，換行可以結束敘述，也可以用 `;` 明確分隔敘述。字串、字元、註解與文字區塊裡的分號不是分隔符號。
 
 ## 2. 換行與敘述終止
 
@@ -64,8 +59,8 @@ text block 內的分號照舊是資料。
 - `throw` 同理：運算式沒接在同一行就是 `TY-SYN-0003`。`yield` 也拿不到下一行的值，
   但它是被當成識別字，訊息因此是 `cannot find symbol yield`。
 - `++`／`--` 不跨行附著：後綴運算子必須與運算元同行。
-- 不能在行末用 `;` 塞多個敘述，請分行。
-- `do { … } while (c)` 之後不加分號。
+- 同一行的多個敘述用 `;` 分隔，例如 `int a = 1; int b = 2;`。
+- `do { … } while (c)` 後的分號可省。
 
 ## 3. 型別
 
@@ -163,8 +158,7 @@ record Point(int x, int y) {
 - 修飾符：`public protected private static final abstract native synchronized
   transient volatile strictfp sealed non-sealed default`。
 - 巢狀類別、內部類別（有外層實例）、區域類別、匿名類別都支援。
-- `enum` 的常數區與成員區之間用**一個冒號**分隔；沒有成員時省略冒號；
-  沒有常數但有成員時以冒號開頭。
+- `enum` 的常數區與成員區用 `:` 或 `;` 分隔。沒有成員時可省略分隔符號；只有成員時以分隔符號開頭。
 - `record` 自動產生私有 final 欄位、accessor、`toString`、`hashCode`、`equals`
   與標準建構子；也可寫精簡建構子（compact constructor）補驗證。
 - annotation 型別（`@interface`）可以宣告並使用，也可以反射（見 §11）；`annotation`
@@ -251,7 +245,7 @@ for ( : : ) {          // 無窮迴圈
 }
 ```
 
-三段用**兩個頂層冒號**分隔。括號、中括號、大括號內以及三元運算子的 `:`
+三段用**兩個頂層冒號**或兩個分號分隔。括號、中括號、大括號內以及三元運算子的 `:`
 不會被當成分隔符，所以 `for (int i = a > b ? 0 : 1 : i < 3 : i++)` 合法。
 
 ### 6.2 增強 for
@@ -266,7 +260,7 @@ for (int v : new int[]{1,2,3}) { … }
 
 ### 6.3 try-with-resources
 
-資源以**換行**分隔，不用分號：
+資源以**換行**或 `;` 分隔：
 
 ```teyru
 try (
@@ -318,7 +312,7 @@ String kind = switch (obj) {
 
 ### 6.5 其他
 
-`if`／`else`、`while`、`do…while`（結尾不加分號）、`return`、`break`／`continue`
+`if`／`else`、`while`、`do…while`（結尾分號可省）、`return`、`break`／`continue`
 （可加標籤）、`throw`、`yield`、`assert`、`synchronized (lock) { … }`、
 標籤陳述式。
 
@@ -405,8 +399,7 @@ class Util {
   萬用字元（`?`、`? extends`、`? super`）、泛型方法、diamond `new Box<>("x")`。
 - 泛型方法可以由引數推斷型別參數（原生引數會自動 boxing），也可以顯式指定：
   `Main.<String>identity("x")`、`box.<Integer>map(v -> v.length())`。
-- **泛型在編譯期抹除**：執行期只知道類別，不會有 `ClassCastException` 之外的
-  泛型檢查；`List<String>` 與 `List<Integer>` 在執行期是同一個型別。
+- **泛型擦除**：`List<String>` 與 `List<Integer>` 的執行期類別相同。反射仍可讀取宣告上的一層型別引數（見 §11）。
 - 原生型別不能當型別引數（`Box<int>` 不合法），請用包裝類別。
 
 ## 9. lambda 與方法參照
@@ -478,9 +471,7 @@ try {
 程式碼用一行 on-demand 匯入把它整個帶進來：`import teyru.*`（只用到一個類別時
 `import teyru.List` 也一樣）。Java 風格的 `import java.util.*` 與
 `import java.util.List` 照樣收：`java.*` 的名字對到標準程式庫裡同名的類別，見下面的
-〈名稱怎麼找〉。**W7 之後，未修改的 Java 原始碼在測過的那個子集上編得過**（分號可省、
-`.java` 可當輸入、JLS §14.22、常見的泛型推論），但那句話本身沒有範圍——§12（語法層）與
-§13（缺的 API 與被誤拒的寫法）就是它的適用範圍，而它們現在不是空的。
+〈名稱怎麼找〉。編譯器也接受 `.java` 原始碼；相容範圍見 §12 和 §13。
 
 ### java.lang（`lib/01`–`lib/07`）
 
@@ -491,7 +482,7 @@ try {
 `exit`）、`PrintStream`、`InputStream`、`IO`（`println`／`readln`）、
 `Number` 與八個包裝類別（`Integer.parseInt`、`Long.toHexString`、`Character.isDigit`
 等靜態 API；**不是**完整的一組——`Character` 現在有 Unicode 15.0 的分類與大小寫映射
-（見 §12 第 12 條），缺的是 locale 相關的映射與 §13 列的那些）、`Throwable` 家族、`Enum`、
+（見 §12 第 12 條），`Character` 本身不提供依地區而異的映射）、`Throwable` 家族、`Enum`、
 `Record`、`Comparable`／`Iterable`／
 `Iterator`／`Cloneable`／`AutoCloseable`、`Logger`。
 
@@ -509,14 +500,14 @@ try {
 則照 JDK 一樣拒絕新增）、`computeIfAbsent`／`merge`／`forEach` 都在。
 `Stream.of(array)` 會把陣列攤成元素（與 javac 相同的多載：`of(T...)` 比 `of(T)`
 更特定）。
-`java.lang.reflect`（`lib/26`）提供 `Class`、`Field`、`Method`、`Constructor`、
-`Modifier`、`Array` 與六個反射用例外；它們讀的是編譯器為每個類別產生的靜態表，
-查一次資料是走一次陣列，執行期不建表。成員表只在程式真的會用到反射時
-才寫進執行檔（用到時整份都會帶上：同一支 hello world 多一次 `Class.forName` 與
-`getDeclaredFields()` 的呼叫，同一支在 `-O2` 下的執行檔就從 54.6 KB 變成約 4.6 MB；沒用到的一行都不帶）。與 Java 的差異：類別名報告的是 JDK 的
-（`String.class.getName()` 是 `java.lang.String`、`Map.Entry` 是 `java.util.Map$Entry`；
-`forName` 兩種寫法都收，因為它查的是二元名）、註解可以反射，但元素是**按名字讀**（`ann.stringValue("value")`，不是 Java 的 `ann.value()`）；所有陣列共用一個類別（所以沒有 `getComponentType`）、沒有泛型型別參數的
-反射、原生型別取值器只收完全相符的裝箱型別、不檢查存取控制（只有 final 會攔）。
+
+`java.lang.reflect`（`lib/26`）提供 `Class`、`Field`、`Method`、`Constructor`、`Modifier` 和 `Array`。編譯器依可達性保留反射資料，無法判定範圍時才擴大到所有類別。
+
+- **陣列**：`String[].class` 與 `int[].class` 不同。`getComponentType()` 傳回直接元素的類別。`getName()` 用 `int[]` 這類原始碼寫法，`Class.forName("[I")` 則接受 JVM 描述符（`t300_array_component`）。
+- **泛型**：欄位型別、方法回傳型別、方法與建構子參數、直接父類別可透過 `ParameterizedType` 讀取一層具體型別引數，例如 `List<Person>`（`t301_generic_reflection`）。
+- **存取控制**：非 `public` 的欄位、方法與建構子要先呼叫 `setAccessible(true)`，否則讀寫、呼叫或建立實例會丟出 `IllegalAccessException`。這裡不依呼叫者的類別判斷權限（`t302_reflect_access`）。
+- **註解**：元素按名稱讀取，例如 `ann.stringValue("value")`，也可讀取宣告的預設值（`t305_annotation_tables`）。
+
 `java.util.function`（`lib/09`）提供 `Function`／`BiFunction`／`Consumer`／
 `Supplier`／`Predicate`／`Runnable`／`Comparator`。
 
@@ -563,7 +554,7 @@ default，`Thread.start()` 包一層把未攔截的例外交給它；沒有 hand
 
 GC 是**合作式**停止世界，這是真正要知道的限制：安全點在每個迴圈回邊（產生器會放；字面界 ≤4096 次的有界內層迴圈在外層迴圈內可省略，外層仍逐次檢查）、
 配置慢路徑、等 heap 鎖，以及每個會阻塞的呼叫。所以一條既不迴圈、不配置也不阻塞的
-執行緒（例如卡在原生 `read()` 裡）會讓收集等它，直到它回來。單執行緒程式的配置速度
+執行緒（例如長時間進行原生運算）會讓收集等它，直到它回來。單執行緒程式的配置速度
 不變（每條執行緒有自己的配置區）。端到端測試是 `tests/programs/t159_threads.teyru`。
 
 ### 並行工具（`lib/37`、`lib/38`、`lib/61`、`lib/67`）
@@ -681,12 +672,7 @@ context 的 `Tls`（`clientContext(caFile)`）、持有一組憑證與私鑰的 
 （程式還說得出哪裡錯），而不是讓每一個進來的客戶端失敗。HTTP 客戶端走 `https://`
 時就是同一條路。
 
-**這一層只有碰得到才進執行檔。** 它是執行期唯一會連結「編譯器不附帶的函式庫」的部分，
-所以它自己是一個檔案（`internal/runtime/src/tyrt_tls.c`），而「這個程式碰不碰得到
-TLS」是由產生出來的 C 決定的：碰得到才編譯那個檔案、才加 `-lssl -lcrypto`。不用 TLS
-的程式因此一個位元組都不付——hello world 還是 54.6 KB。要注意這個判斷是**可達性**，
-不是實際執行：會反射的程式帶著一份指名每個類別的表格，所以它答「碰得到」，即使它從不
-呼叫 TLS。
+**反射本身不會引入 TLS。** 只有程式碼可達 TLS 時才會連結 OpenSSL；若只透過反射呼叫未連結的 TLS 方法，執行期會明確報錯（`TestTLSReachability`）。
 
 **這一層的要求是 OpenSSL 1.1，而且它是一個前置處理器的 `#error`**
 （`OPENSSL_VERSION_NUMBER < 0x10100000L`）：`SSL_set1_host`、`BIO_meth_new`、
@@ -786,27 +772,22 @@ Teyru 是照**簡單名稱**找的，前面寫什麼套件都一樣，所以 `im
 
 ### 沒有的東西
 
-**這份清單現在是空的。** 標準程式庫的缺口都寫在它們所屬的地方——上面每個套件那一列或
-那一節自己寫出它少了什麼——而且每個「沒有」都是決定，不是還沒做：`MessageDigest` 不回答
-SHA-512/256 與 SHAKE，它們丟 `NoSuchAlgorithmException`，而不是給一個不是呼叫者
-指名的那種雜湊（SHA-3 家族在 `lib/75`，不是這一條）；`shutdownNow` 不中斷執行中的任務（沒有 `mayInterruptIfRunning`，即使語言有 `Thread.interrupt`）；閏秒被拒絕
-是因為差 27 秒的答案比沒有答案糟；`java.util.TimeZone` 的 `getDisplayName` 不做是因為這個標準程式庫沒有
-CLDR 地區資料（`Date`／`Calendar` 與 `TimeZone` 切片本身在 `lib/78`）。
+各套件的限制見上表。例如 `shutdownNow()` 不會中斷執行中的工作，`TimeZone` 也沒有 `getDisplayName()`。其他相容性限制見 [§13](#13-尚未實作)。
 
 需要自己的原生程式庫時，`native` 方法可以實作在 C 裡，見
 [docs/native.md](/docs/native)。
 
 ## 12. 與 Java 的差異
 
-1. **分號可省**（W7 之後寫了也收，`TY-SYN-0001` 已移除）：敘述以換行結束，`for` 標頭用冒號分隔三段。
-2. `for` 標頭用冒號：`for (init : condition : update)`。
-3. try-with-resources 以換行分隔資源。
-4. enum 常數區與成員區用一個冒號分隔。
+1. 換行可結束敘述，分號可省。
+2. 除了 `for (init; condition; update)`，也可寫 `for (init : condition : update)`。
+3. try-with-resources 除了 `;` 也能用換行分隔資源。
+4. `enum` 的常數區與成員區除了 `;` 也能用 `:` 分隔。
 5. **原生 property**：欄位加 accessor 區塊；`field` 代表底層儲存。
 6. **`val`**：推斷型別的不可重綁區域變數。
 7. 捕獲的區域變數不要求 effectively final。
 8. 沒有 annotation processor、沒有 JNI。註解可以反射，但有一個差別：元素是**按名字讀**（`ann.stringValue("value")`），不是 Java 的 `ann.value()`；值是陣列的元素不帶。
-9. 泛型與 checked exception 的規則同 Java；checked 例外會檢查（`TY-TYP-0122`），標準庫自己的函式體暫豁免。
+9. 受檢例外不支援 Java 的精確重新拋出：在 `catch (Exception e) { throw e; }` 中，編譯器依 `Exception` 檢查，而不會縮小到 `try` 實際可能丟出的型別。
 10. 型別引數推論比 javac 弱一層，靠目標型別而不是完整的約束求解（沒有 JLS 18）：
     - lambda 的型別引數會**從主體回推**：目標是 `Fn<String, ? extends R>` 而主體是
       `s -> s.length()` 時 `R` 定為 `Integer`。反過來不行——主體本身是一個需要目標
@@ -852,38 +833,16 @@ CLDR 地區資料（`Date`／`Calendar` 與 `TimeZone` 切片本身在 `lib/78`�
 
 ## 13. 尚未實作
 
-- checked exception 只檢查**程式自己的程式碼**；標準庫的函式體目前豁免（140 處違反，已分類，見 AGENTS.md §10）
-- `sealed` 的 `permits` 已驗證（直接子型別、必須列出、必須是 final／sealed／non-sealed）；switch **陳述式**的窮盡性仍從寬
-- 執行緒缺的是 `ThreadGroup`（優先權與 `Thread.State`、自己的與 static default 的 `UncaughtExceptionHandler` 都有，見〈執行緒〉那一節）；GC 是合作式停止世界，一條既不迴圈、不配置也不阻塞的執行緒會讓收集等它
-- 反射缺的部分：泛型型別參數的反射、每個元素型別的陣列類別
-  （所有陣列共用一個類別）、原生型別取值器的 Java 拓寬（對 `byte` 欄位呼叫
-  `getInt` 在 Java 會過，這裡是 `IllegalArgumentException`）
-- 與 Java 生態互通（JAR、JDK 類別庫、JNI）
-- 識別字中的 Unicode 逸出（`\u0041` 不能拼出識別字）
-- 泛型建構子的顯式型別引數 `new <T>Foo(...)`
-- 文字區塊的縮排細則（目前實作最小縮排去除）
-- `java.lang.annotation` 套件（註解反射本身有，見 §11）：`@Retention` 收得下但沒有
-  作用；Lombok 的 `@onX` 只把註解複製到產生的成員上，不會有任何執行期效果
-- 模組系統的語意（`import module X` 會被剖析後忽略，執行期沒有模組系統；`module-info` 不支援）
-- **`HashMap`／`HashSet` 的桶內樹化**：迭代順序照 JDK 21 的版面（W6、決策 D7：`h ^ (h >>> 16)`
-  擾動、容量為 2 的冪、0.75 負載因子、新項目追加到桶尾、擴容時 lo／hi 拆分並保持相對順序、
-  擴容時門檻加倍、`putMapEntries` 對還沒有表的 map 依來源大小事先定量），所以 `toString`／
-  `keySet`／`values`／`entrySet` 與 `HashSet` 的迭代順序與 JDK 逐字相同（`t250_map_order`，
-  期望值由 JDK 跑 `t250_map_order.java.ref` 產生：五個字串鍵迭代出 `banana, date, apple,
-  cherry, elderberry`）。**未實作的是樹化**：桶裡有 8 個以上項目、且表已達 64 桶時 Java 會
-  樹化該桶，而 `treeifyBin` 把樹根搬到桶的前端，於是那個桶的走訪順序取決於樹的形狀；非
-  Comparable、雜湊又分不出高低的鍵用 `System.identityHashCode` 決勝，原理上不可重現。
-  64 桶以下的表不會樹化。`LinkedHashMap` 的插入序與 `TreeMap` 的鍵序照 JDK（見 §11）。
-- 陣列的執行期元素型別一律是 `teyru.Array`，所以 `String[].class` 與
-  `int[].class` 是同一個物件（Java 是兩個）
-- **Java 原始碼相容的已知缺口**（`javac` 收、這裡拒絕，都是實測）：**這份清單現在是空的**。
-  W5 與 W7 收掉了它的每一條：`String.codePointAt`／`codePointCount`／`offsetByCodePoints`／
-  `getChars`、`Character.getType`／`isSurrogate`／`toCodePoint`／`charCount`／`toChars`、
-  `new String(char[])`／`String(char[],int,int)`／`String(int[],int,int)` 都存在，以 `switch`
-  結尾而每條分支都 `return` 的方法不再被誤報 `TY-TYP-0020`（實測 `pick(2)` 得到 20），
-  分號也不再是錯誤（見 §12 第 1 條）。
-- 標準程式庫缺口：`String.format` 的 `%t`／`%T`（日期時間轉換）未實作，遇到會以
-  `ty_unimplemented` 停止而不是印出看起來合理的東西；其餘缺口寫在 §11 的套件表與
-  〈並行工具〉（`Scanner` 只讀一個 `String`、`MessageDigest` 不回答 SHA-512/256 與 SHAKE（SHA-3 在 `lib/75`）、閏秒沒有、沒有 tzdata 的主機上時區是具名拒絕）
-- 無法解析的完整限定名稱（例如 `com.example.Baz.qux(x)`）會回報
-  `cannot find symbol com`——訊息指向鏈的第一段而不是整條路徑
+以下列出 Teyru 0.6.2 與 Java 仍有差異的地方。能編譯部分未修改的 `.java` 原始碼，不代表能直接使用 JVM 的程式庫。
+
+- **例外**：程式必須捕捉或宣告受檢例外，包括標準程式庫 API 宣告的例外（`TY-TYP-0122`）。標準程式庫本身和編譯器合成的方法主體不做這項檢查（`t306_checked_exceptions`）。
+- **`sealed` 與 `switch`**：編譯器會驗證 `permits` 和直接子型別的修飾符。省略 `permits` 時，只推斷同一編譯單元的直接子型別。`switch` 運算式必須窮盡，但陳述式不強制窮盡（`t307_sealed_permits`、`t84_sealed_switch`）。
+- **執行緒**：沒有 `ThreadGroup`。GC 採合作式全域暫停；長時間不經過安全點的原生程式碼會延遲回收（見 §11）。
+- **反射**：陣列有各自的類別，泛型宣告可讀一層（見 §11）。查詢巢狀參數化型別、萬用字元或型別變數的泛型資訊會丟出 `UnsupportedOperationException`。基本型別取值器不做拓寬轉換，例如以 `Field.getInt` 讀取 `byte` 欄位會丟出 `IllegalArgumentException`。
+- **Java 互通**：無法直接載入 JAR、使用 JDK 類別庫或透過 JNI 呼叫原生程式碼。可使用 Teyru 標準程式庫和 [C 原生方法](/docs/native)。
+- **詞法與語法**：不能用 Unicode 逸出（如 `\u0041`）拼出識別字；不支援在 `new` 後直接指定建構子的型別引數（`new <T>Foo(...)`）。文字區塊會依非空白行及最後一行的最小縮排移除前導空格或 Tab，並去掉行尾空格與 Tab，未完整實作 Java 的空白處理規則。
+- **註解**：沒有完整的 `java.lang.annotation` 套件，`@Retention` 不控制執行期保留策略。Lombok 的 `onX` 選項是在編譯時把註解複製到產生的成員或參數上（`t91_lombok_log`），與 §11 的註解反射是兩回事。
+- **模組**：Teyru 用 [`teyru.mod` 管理相依性](/docs/modules)（`tests/modules/app`）。不支援 Java 模組系統或 `module-info.java`；`import module java.base` 會被剖析但不會匯入型別（`t12_java25`）。
+- **雜湊集合**：`HashMap`／`HashSet` 不會把碰撞過多的桶轉成樹。一般案例的迭代順序見 `t250_map_order`；不要依賴它在碰撞時與 JDK 相同。需要插入順序時可用 `LinkedHashMap`。
+- **標準程式庫**：`String.format` 的 `%t`／`%T` 日期時間轉換會以 `ty_unimplemented` 停止。`Scanner` 只接受 `String`；`MessageDigest` 不支援 SHA-512/224、SHA-512/256 或 SHAKE。時區讀取器拒絕含閏秒記錄的檔案；沒有 tzdata 時仍可使用 UTC 和固定偏移量，但無法查詢地區時區（見 §11）。
+- **診斷**：若完整限定名稱的第一段就無法解析，例如 `com.example.Baz.qux(x)` 中的 `com`，`TY-TYP-0048` 可能只指出 `cannot find symbol com`，而非完整路徑。

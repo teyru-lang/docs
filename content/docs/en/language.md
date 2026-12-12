@@ -1,13 +1,9 @@
 ---
 title: "Teyru Language Reference"
-description: "The syntax and semantics of Teyru 0.4: source files and lexing, types, declarations, native properties, statements, generics, lambdas, exceptions and the standard library."
+description: "The syntax and semantics of Teyru 0.6.2: source files and lexing, types, declarations, native properties, statements, generics, lambdas, exceptions and the standard library."
 ---
 
-This document describes the syntax and semantics of Teyru 0.4. It follows the implementation:
-every language feature written here has a corresponding test in `tests/programs/`, and
-`go test ./...` verifies each one; the standard library API, however, is only partially covered —
-whatever `tests/programs/` exercises is verified, and what it does not exercise (for example
-`Map.putAll`) has no test watching it, so test coverage is still incomplete.
+This reference describes Teyru 0.6.2. See `tests/programs/` for language examples and `tests/java-compat/` for Java source compatibility cases. These tests do not cover all Java syntax or standard library APIs. See [§13](#13-not-yet-implemented) for known limitations.
 
 - [1. Source files and lexing](#1-source-files-and-lexing)
 - [2. Newlines and statement termination](#2-newlines-and-statement-termination)
@@ -40,10 +36,7 @@ whatever `tests/programs/` exercises is verified, and what it does not exercise 
   applies in both ordinary strings and text blocks. An escape sequence outside this list is an
   error and yields `TY-SYN-0011` (`\q` is not `q`).
 
-**Semicolons are optional.** Statements end at a newline, and a semicolon is **ignored** by the
-compiler (since W7; `TY-SYN-0001` is no longer produced here), so a `.teyru` that keeps its
-semicolons and an unmodified `.java` both compile. Semicolons inside strings, character
-literals, comments and text blocks are data, as before.
+**Semicolons are optional.** In both `.teyru` and `.java` files, a newline can end a statement, or you can separate statements explicitly with `;`. Semicolons in strings, character literals, comments and text blocks are not separators.
 
 ## 2. Newlines and statement termination
 
@@ -72,8 +65,8 @@ Special cases:
   is `cannot find symbol yield`.
 - `++`/`--` do not attach across lines: a postfix operator must be on the same line as its
   operand.
-- You cannot cram several statements onto one line with `;`; use separate lines.
-- No semicolon after `do { … } while (c)`.
+- Separate statements on one line with `;`, as in `int a = 1; int b = 2;`.
+- The semicolon after `do { … } while (c)` is optional.
 
 ## 3. Types
 
@@ -174,9 +167,7 @@ record Point(int x, int y) {
   transient volatile strictfp sealed non-sealed default`.
 - Nested classes, inner classes (with an enclosing instance), local classes and anonymous
   classes are all supported.
-- In an `enum` the constant section and the member section are separated by **a single colon**;
-  the colon is omitted when there are no members; when there are no constants but there are
-  members, the section starts with a colon.
+- Separate `enum` constants from members with `:` or `;`. Omit the separator if there are no members; start with it if there are members but no constants.
 - A `record` automatically gets private final fields, accessors, `toString`, `hashCode`,
   `equals` and the canonical constructor; you can also write a compact constructor to add
   validation.
@@ -265,7 +256,7 @@ for ( : : ) {          // infinite loop
 }
 ```
 
-The three sections are separated by **two top-level colons**. A `:` inside parentheses,
+The three sections are separated by **two top-level colons** or two semicolons. A `:` inside parentheses,
 brackets or braces as well as the ternary operator's is not treated as a separator, so
 `for (int i = a > b ? 0 : 1 : i < 3 : i++)` is legal.
 
@@ -281,7 +272,7 @@ Arrays and `Iterable` are supported.
 
 ### 6.3 try-with-resources
 
-Resources are separated by **newlines**, not semicolons:
+Separate resources with **newlines** or `;`:
 
 ```teyru
 try (
@@ -334,7 +325,7 @@ String kind = switch (obj) {
 
 ### 6.5 Others
 
-`if`/`else`, `while`, `do…while` (no trailing semicolon), `return`, `break`/`continue` (labels
+`if`/`else`, `while`, `do…while` (optional trailing semicolon), `return`, `break`/`continue` (labels
 may be added), `throw`, `yield`, `assert`, `synchronized (lock) { … }`, labelled statements.
 
 ## 7. Expressions
@@ -428,9 +419,7 @@ class Util {
 - A generic method can infer its type parameters from the arguments (primitive arguments are
   boxed automatically), or they can be specified explicitly:
   `Main.<String>identity("x")`, `box.<Integer>map(v -> v.length())`.
-- **Generics are erased at compile time**: at runtime only the class is known, and there is no
-  generic checking beyond `ClassCastException`; `List<String>` and `List<Integer>` are the same
-  type at runtime.
+- **Type erasure**: `List<String>` and `List<Integer>` have the same runtime class. Reflection can still read one level of type arguments from declarations (see §11).
 - A primitive type cannot be a type argument (`Box<int>` is illegal); use the wrapper class.
 
 ## 9. Lambdas and method references
@@ -506,11 +495,7 @@ package: `teyru`. The classes inside it take Java's names, so Teyru code brings 
 in with one on-demand import: `import teyru.*` (using only one class, `import teyru.List`,
 works the same way). The Java-style `import java.util.*` and `import java.util.List` are
 accepted just as well: a `java.*` name resolves to the class of that name in the standard
-library, see "How names are found" below. **After W7, unmodified Java source does compile on
-the subset that has been tested** (semicolons optional, a `.java` accepted as input, JLS
-§14.22, the common inferences), but the sentence itself has no bounds -- §12 (the syntax)
-and §13 (the APIs that are missing and the forms that are refused) are its bounds, and they
-are not empty today.
+library, see "How names are found" below. The compiler also accepts `.java` source files. See §12 and §13 for compatibility limits.
 
 ### java.lang (`lib/01`–`lib/07`)
 
@@ -520,8 +505,8 @@ are not empty today.
 `nanoTime`/`arraycopy`/`getenv`/`exit`), `PrintStream`, `InputStream`, `IO` (`println`/
 `readln`), `Number` and the eight wrapper classes (the static API such as
 `Integer.parseInt`, `Long.toHexString` and `Character.isDigit` — **not** the complete set:
-`Character` now has the Unicode 15.0 classification and case mappings (see §12 item 12), and what
-is missing is the locale-sensitive mappings and what §13 lists), the `Throwable` family, `Enum`, `Record`,
+`Character` now has the Unicode 15.0 classification and case mappings (see §12 item 12), but `Character` itself lacks
+locale-sensitive mappings), the `Throwable` family, `Enum`, `Record`,
 `Comparable`/`Iterable`/`Iterator`/`Cloneable`/`AutoCloseable`, `Logger`.
 
 ### java.util (`lib/08`, `lib/14_*`)
@@ -538,19 +523,14 @@ into the original collection, outside the range it is
 additions just as the JDK does), and `computeIfAbsent`/`merge`/`forEach` are all there.
 `Stream.of(array)` flattens the array into elements (the same overload resolution as javac:
 `of(T...)` is more specific than `of(T)`).
-`java.lang.reflect` (`lib/26`) provides `Class`, `Field`, `Method`, `Constructor`,
-`Modifier` and `Array`, plus the six reflection exceptions. They read the static tables
-the compiler emits per class, so a lookup is an array walk and nothing is built at run
-time. The member tables ship only when a program can reach reflection: one that can carries
-all of them (a hello world with one extra `Class.forName` and `getDeclaredFields()` call goes
-from 54.6 KB to about 4.6 MB at `-O2`), and one that cannot carries none. Where they differ from Java:
-the class names are the JDK's (`String.class.getName()`
-is `java.lang.String`, `Map.Entry` is `java.util.Map$Entry`, and `forName` takes either
-spelling because it looks a class up by its binary name), annotations are reflectable but
-their elements are read **by name** (`ann.stringValue("value")`, not Java's `ann.value()`),
-all arrays share one class (so there is no `getComponentType`), there is no reflection of
-generic type arguments, the primitive getters take an exactly matching box rather than
-widening, and access control is not checked (only `final` is held back).
+
+`java.lang.reflect` (`lib/26`) provides `Class`, `Field`, `Method`, `Constructor`, `Modifier` and `Array`. The compiler retains reflection metadata based on reachability, including all classes when it cannot narrow the set.
+
+- **Arrays**: `String[].class` and `int[].class` are distinct. `getComponentType()` returns the immediate component class. `getName()` uses source notation such as `int[]`, while `Class.forName("[I")` accepts a JVM descriptor (`t300_array_component`).
+- **Generics**: `ParameterizedType` exposes one level of concrete arguments such as `List<Person>` on fields, method results, method and constructor parameters, and direct superclasses (`t301_generic_reflection`).
+- **Access**: call `setAccessible(true)` before reading or writing a non-`public` field, invoking a non-public method or using a non-public constructor. Otherwise the operation throws `IllegalAccessException`. The caller’s class does not affect the check (`t302_reflect_access`).
+- **Annotations**: read elements by name, as in `ann.stringValue("value")`. Declared defaults are available too (`t305_annotation_tables`).
+
 `java.util.function` (`lib/09`) provides `Function`/`BiFunction`/`Consumer`/`Supplier`/
 `Predicate`/`Runnable`/`Comparator`.
 
@@ -604,7 +584,7 @@ The collector is a **cooperative** stop-the-world, and that is the limitation wo
 knowing: safepoints are the top of every loop body (which the generator emits; a bounded inner loop with a literal
 bound of at most 4096 trips nested in a polling outer loop may skip its own), the
 allocation slow path, waiting on the heap lock, and every call that blocks. So a thread
-that neither loops nor allocates nor blocks (one stuck in a native `read()`, say) makes a
+that neither loops nor allocates nor blocks (for example, one doing a long native computation) makes a
 collection wait for it to come back. Allocation in a single-threaded program is
 unchanged (every thread has its own allocation area). The end-to-end test is
 `tests/programs/t159_threads.teyru`.
@@ -750,13 +730,7 @@ configuration time**, so an unusable certificate fails where it is set up (where
 can still say what is wrong) rather than making every client that arrives fail. An HTTP
 client going to `https://` travels the same path.
 
-**The layer only enters the executable if it can be reached.** It is the only part of the
-runtime that links against a library the compiler does not ship, so it is a file of its own
-(`internal/runtime/src/tyrt_tls.c`), and "whether this program can reach TLS" is decided by
-the generated C: only if it can is that file compiled and `-lssl -lcrypto` added. A program
-that does not use TLS therefore pays not one byte — hello world is still 54.6 KB. Note that
-this decision is **reachability**, not actual execution: a program that uses reflection
-carries a table naming every class, so it answers "can reach" even if it never calls TLS.
+**Reflection alone does not pull in TLS.** The compiler links OpenSSL when code can reach TLS. Calling an unlinked TLS method through reflection fails explicitly at runtime (`TestTLSReachability`).
 
 **This layer requires OpenSSL 1.1, and that is a preprocessor `#error`**
 (`OPENSSL_VERSION_NUMBER < 0x10100000L`): `SSL_set1_host`, `BIO_meth_new`,
@@ -868,37 +842,22 @@ duplicate declaration `TY-TYP-0001`, because the two fully qualified names are t
 
 ### What is missing
 
-**This list is empty now.** The standard library's gaps are stated where they belong — each
-row of the package table above, or the section about it, names what its own package does not
-have — and each of those is a decision rather than unfinished work: `MessageDigest` does not answer
-SHA-512/256 or SHAKE, because `getInstance` would rather throw `NoSuchAlgorithmException` than answer with a
-digest the caller did not name (the SHA-3 family is in `lib/75`, not this entry); `shutdownNow` does not interrupt a running task (there is
-no `mayInterruptIfRunning`, even though `Thread.interrupt` exists); a leap-second file is
-refused because an answer 27 seconds wrong is worse than none; and
-`TimeZone.getDisplayName` is not implemented because this library has no
-CLDR locale data (`Date`/`Calendar` and the `TimeZone` slice themselves are in `lib/78`).
-
-Reflection is there (`java.lang.reflect`, §11). What it does not have: generic type
-arguments, a class per array type (every array value belongs to one class, so there is no
-component type to ask for), and Java's widening in the primitive getters — `Field.getInt` on a
-`byte` field is an `IllegalArgumentException` here and a widening in Java.
+See the package table above for individual API limits. For example, `shutdownNow()` does not interrupt running tasks and `TimeZone` lacks `getDisplayName()`. See [§13](#13-not-yet-implemented) for other compatibility limits.
 
 When you need your own native library, a `native` method can be implemented in C, see
 [docs/native.md](/en/docs/native).
 
 ## 12. Differences from Java
 
-1. **Semicolons are optional** (accepted since W7; `TY-SYN-0001` is removed): statements end at a
-   newline and a `for` header uses colons.
-2. The `for` header uses colons: `for (init : condition : update)`.
-3. try-with-resources separates resources with newlines.
-4. The enum constant section and member section are separated by a single colon.
+1. A newline can end a statement, so semicolons are optional.
+2. Both `for (init; condition; update)` and `for (init : condition : update)` work.
+3. In try-with-resources, a newline can replace `;` between resources.
+4. In an `enum`, `:` can replace `;` between constants and members.
 5. **Native properties**: field plus accessor block; `field` denotes the backing storage.
 6. **`val`**: a type-inferred local variable that cannot be rebound.
 7. A captured local variable is not required to be effectively final.
 8. No annotation processors, no JNI. Annotations are reflectable, with one difference: an annotation's elements are read by name (`ann.stringValue("value")`) rather than through the annotation interface's own methods, and an element whose value is an array is not carried.
-9. The rules for generics and checked exceptions are the same as Java, and checked
-exceptions are checked (`TY-TYP-0122`); the standard library's own bodies are exempt for now.
+9. Checked exceptions lack Java’s precise rethrow analysis. In `catch (Exception e) { throw e; }`, the compiler checks `Exception` rather than narrowing it to the types the `try` block can throw.
 10. Type argument inference is one level weaker than javac, relying on the target type rather
     than full constraint solving (there is no JLS 18):
     - A lambda's type arguments are **inferred back from the body**: when the target is
@@ -950,55 +909,16 @@ exceptions are checked (`TY-TYP-0122`); the standard library's own bodies are ex
 
 ## 13. Not yet implemented
 
-- Checked-exception checking covers **the program's own code**; the standard library's bodies
-  are exempt for now (140 violations, counted and categorised, see AGENTS.md section 10)
-- A `sealed` type's `permits` clause is verified (direct subtypes only, every direct subtype
-  listed, each permitted subtype final, sealed or non-sealed); the exhaustiveness of a
-  switch **statement** is still lenient
-- Threads are missing `ThreadGroup` (priorities, `Thread.State`, and both the per-thread and static-default `UncaughtExceptionHandler` are present — see "Threads" above); the collector is a cooperative stop-the-world, so a thread
-  that never loops, allocates or blocks makes a collection wait for it
-- What reflection is missing: reflection of generic type parameters, an array class per
-  element type (all arrays share one class), and Java's widening in the primitive getters
-  (`getInt` on a `byte` field compiles in Java and is an `IllegalArgumentException` here)
-- Interoperating with the Java ecosystem (JARs, the JDK class library, JNI)
-- Unicode escapes in identifiers (`\u0041` cannot spell out an identifier)
-- Explicit type arguments on a generic constructor `new <T>Foo(...)`
-- The indentation rules for text blocks (currently the implementation strips the minimal
-  indentation)
-- The `java.lang.annotation` package (annotation reflection itself is there, see §11):
-  `@Retention` is accepted and has no effect, and Lombok's `@onX` only copies the annotation
-  onto the generated members and has no runtime effect whatsoever
-- The semantics of the module system (`import module X` is parsed and then ignored, there is no
-  module system at runtime; `module-info` is not supported)
-- **Treeifying a `HashMap`/`HashSet` bucket**: the iteration order follows the JDK 21
-  layout (W6, decision D7: `h ^ (h >>> 16)` mixing, power-of-two capacity, 0.75 load factor,
-  new entries appended to the tail of their bucket, the lo/hi split that keeps relative order
-  on resize, a threshold that doubles on resize, and `putMapEntries` pre-sizing a map that has
-  no table yet), so `toString`, `keySet`, `values`, `entrySet` and `HashSet` walk in the JDK's
-  order character for character (`t250_map_order`, its expectation produced by running
-  `t250_map_order.java.ref` on the JDK: five string keys walk as `banana, date, apple, cherry,
-  elderberry`). **What is not implemented is treeification**: once a bucket holds eight or
-  more entries and the table has 64 slots, Java treeifies that bucket, and `treeifyBin` moves
-  the tree's root to the front of it, so that bucket's walk order is the tree's shape. For
-  keys that are neither Comparable nor separable by hash, Java breaks the tie with
-  `System.identityHashCode`, which is not reproducible in principle. No table below 64 slots
-  treeifies. `LinkedHashMap`'s insertion order and `TreeMap`'s key order do follow the JDK
-  (see §11).
-- An array's runtime element type is always `teyru.Array`, so `String[].class` and
-  `int[].class` are the same object (in Java they are two)
-- **Known gaps in Java source compatibility** (javac accepts, this compiler refuses; all measured):
-  **this list is empty now.** W5 and W7 closed every entry it had: `String.codePointAt`/
-  `codePointCount`/`offsetByCodePoints`/`getChars`, `Character.getType`/`isSurrogate`/
-  `toCodePoint`/`charCount`/`toChars`, and `new String(char[])`/`String(char[],int,int)`/
-  `String(int[],int,int)` all exist, a method ending in a `switch` whose every branch returns is no
-  longer misreported as `TY-TYP-0020` (measured: `pick(2)` answers 20), and a semicolon is no longer
-  an error (see §12 item 1).
-- Standard library gaps: `String.format`'s `%t`/`%T` (date-time conversions) are not
-  implemented, and hitting them stops with `ty_unimplemented` rather than printing
-  something that looks reasonable; the rest are written where they belong, in §11's package
-  table and in "Concurrency tools" (`Scanner` reads a `String` only, `MessageDigest` does not answer
-  SHA-512/256 or SHAKE (SHA-3 is in `lib/75`), leap
-  seconds are refused, and a host without tzdata gets a named refusal instead of an offset)
-- An unresolvable fully qualified name (for example `com.example.Baz.qux(x)`) reports
-  `cannot find symbol com` — the message points at the first segment of the chain rather than
-  the whole path
+These are known differences between Teyru 0.6.2 and Java. Compiling some unmodified `.java` sources does not imply JVM library compatibility.
+
+- **Exceptions**: programs must catch or declare checked exceptions, including those declared by standard library APIs (`TY-TYP-0122`). The check skips the library’s own bodies and compiler-generated bodies (`t306_checked_exceptions`).
+- **`sealed` and `switch`**: the compiler validates `permits` and direct subtype modifiers. When `permits` is omitted, it infers only direct subtypes in the same compilation unit. `switch` expressions must be exhaustive, but statements need not be (`t307_sealed_permits`, `t84_sealed_switch`).
+- **Threads**: there is no `ThreadGroup`. Garbage collection uses a cooperative stop-the-world pause, so long stretches of native code without safepoints can delay collection (see §11).
+- **Reflection**: arrays have distinct classes and generic declarations expose one level of arguments (see §11). Querying generic information for nested parameterized types, wildcards or type variables throws `UnsupportedOperationException`. Primitive getters do not widen: `Field.getInt` on a `byte` field throws `IllegalArgumentException`.
+- **Java interoperability**: Teyru cannot load JARs, use the JDK class library directly or call native code via JNI. Use the Teyru standard library and [C native methods](/en/docs/native).
+- **Lexing and syntax**: Unicode escapes such as `\u0041` cannot spell identifiers. Explicit constructor type arguments immediately after `new` (`new <T>Foo(...)`) are unsupported. Text blocks strip the minimum indentation of nonblank lines and the final line, and trim trailing spaces and tabs. This does not cover all Java whitespace rules.
+- **Annotations**: the full `java.lang.annotation` package is unavailable and `@Retention` does not control runtime retention. Lombok’s `onX` options copy annotations onto generated members or parameters at compile time (`t91_lombok_log`), independently of annotation reflection in §11.
+- **Modules**: Teyru [manages dependencies with `teyru.mod`](/en/docs/modules) (`tests/modules/app`). It does not implement the Java module system or `module-info.java`. The parser accepts `import module java.base` but it imports no types (`t12_java25`).
+- **Hash collections**: `HashMap`/`HashSet` do not convert heavily populated buckets into trees. See `t250_map_order` for typical iteration order; do not rely on matching the JDK when keys collide. Use `LinkedHashMap` for insertion order.
+- **Standard library**: `String.format` stops with `ty_unimplemented` for `%t`/`%T` date-time conversions. `Scanner` accepts only a `String`; `MessageDigest` lacks SHA-512/224, SHA-512/256 and SHAKE. The time zone reader rejects files with leap-second records. UTC and fixed offsets work without tzdata, but region-based zones require it (see §11).
+- **Diagnostics**: if the first segment of a qualified name cannot be resolved, as with `com` in `com.example.Baz.qux(x)`, `TY-TYP-0048` may report only `cannot find symbol com` rather than the full path.
