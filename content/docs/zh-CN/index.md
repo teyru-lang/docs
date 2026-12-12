@@ -504,9 +504,7 @@ teyru get example.com/greeting@v0.1.0
 teyru build ./...
 ```
 
-标准库没有清单式的一条「少了什么」：每个缺口都写在它自己所属于的包那一行或那一节
-（见 [docs/language.md](/zh-CN/docs/language) §11），而且每条都是决定——`MessageDigest`
-没有 SHA-3、`Scanner` 只读 `String`、闰秒被拒绝、没有 tzdata 的主机上时区是具名拒绝。
+[功能支持概览](/zh-CN/docs/gaps)列出各项功能的适用范围和部署要求。例如，`MessageDigest` 支持 SHA-3，但不接受 SHAKE。各包的 API 详见[语言参考](/zh-CN/docs/language) §11。
 
 需要自己的原生库时，声明 `native` 方法并用 C 实现：
 

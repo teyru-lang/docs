@@ -1,15 +1,11 @@
 ---
-title: "還沒有的東西"
-description: "標準程式庫之外、一個真實程式會撞到的整層能力：哪些在做、哪些沒有，以及沒有的那一層現在用什麼替代。"
+title: "功能支援一覽"
+description: "查閱 Teyru 的標準程式庫、開發工具與平台支援範圍，以及部署時需要的系統程式庫。"
 ---
 
-這一頁回答一個問題：**拿 Teyru 寫一個真的服務或工具，會在哪裡停下來？**
-它不列語言缺口的細節（那在[語言參考](/docs/language) §13），也不列單一 API 的
-差異（在 §11 的套件表）；它列的是**整層**——一層能力不存在時，不是少一個方法，
-是那個工作得換做法。
+Teyru 內建 SQLite 資料庫存取、連線池、資料庫遷移與輕量 ORM，也提供 HTTP/2、HTTP/3、SSE 和取樣分析器。部署前請確認目標系統有對應的程式庫，例如 SQLite 需要 `libsqlite3`，HTTP/3 需要 `ngtcp2`。
 
-每一列都寫「現在有什麼」，因為「沒有 JDBC」不等於「不能連資料庫」，它等於
-「連資料庫的那一段要自己寫」。沒有實測支撐的敘述不寫在這裡。
+下表列出各功能的適用範圍。要查個別 API 與 Java 的差異，請看[語言參考](/docs/language) §11。
 
 ## 資料與互通
 
@@ -35,7 +31,9 @@ description: "標準程式庫之外、一個真實程式會撞到的整層能力
 |---|---|
 | 同步 socket、TLS、HTTP/1.1 客戶端與伺服器、WebSocket | **有** |
 | 非阻塞 I/O 與 `Selector` | **有**（`java.nio` 的 heap `ByteBuffer`、三個 channel、`poll`／`WSAPoll` 的 selector） |
-| HTTP/2、HTTP/3、SSE | HTTP/2 **有**（`lib/73`：多路複用客戶端——`openStream` 不等答案即開新流、reader 執行緒解多路；伺服器每流一執行緒跑 handler，可亂序回答；h2c prior-knowledge 與 TLS ALPN `h2`；雙向 trailers；flow control 會補窗——每個 DATA 被消費後以 `WINDOW_UPDATE` 還回 stream 與 connection 的窗，送端等 peer 的 `WINDOW_UPDATE`，窗在送出逾時內不開回 `Http2FlowControlException`；限制是 body 兩邊皆整包緩衝在記憶體（無串流 body API）、`PUSH_PROMISE` 兩邊皆具名拒絕）；HTTP/3 **有**（`lib/74`：framing 與 QPACK over QUIC，transport 是 dlopen 的 ngtcp2，載入不到具名拒絕；ngtcp2 1.16 與 1.22 皆支援；session resumption、0-RTT 與 client migration 已接線（被拒的 early data 本層不重送，factory 拋 `Http3TransportException`，呼叫者需在新連線重試；伺服器不發 `NEW_TOKEN`，首連線先 Retry）；限制是 client 憑證不作用、peer 僅在給了 trust 憑證路徑時驗證，不給就不驗證（loopback 測試形狀））；SSE **客戶端與伺服器有**（`EventSource` 與 `SseServer`／`SseServerConnection`，`lib/65`：客戶端逐事件增量解析、`retry:` 已解析並攜帶但無自動重連（重連是呼叫者的迴圈）；伺服器一次 `accept()` 一條連線，由呼叫 `send` 的執行緒寫出，要並發串流就由呼叫者每連線自起執行緒 `accept`） | HTTP/1.1 的 keep-alive、chunked 與 gzip 有；SSE 伺服器直接用 `SseServer` |
+| HTTP/2 | **有**（`lib/73`：多路複用客戶端——`openStream` 不等答案即開新流、reader 執行緒解多路；伺服器每流一執行緒跑 handler，可亂序回答；h2c prior-knowledge 與 TLS ALPN `h2`；雙向 trailers；flow control 會補窗——每個 DATA 被消費後以 `WINDOW_UPDATE` 還回 stream 與 connection 的窗，送端等 peer 的 `WINDOW_UPDATE`，窗在送出逾時內不開回 `Http2FlowControlException`；限制是 body 兩邊皆整包緩衝在記憶體（無串流 body API）、`PUSH_PROMISE` 兩邊皆具名拒絕） |
+| HTTP/3 | **有**（`lib/74`：framing 與 QPACK over QUIC，transport 是 dlopen 的 ngtcp2，載入不到具名拒絕；ngtcp2 1.16 與 1.22 皆支援；session resumption、0-RTT 與 client migration 已接線（被拒的 early data 本層不重送，factory 拋 `Http3TransportException`，呼叫者需在新連線重試；伺服器不發 `NEW_TOKEN`，首連線先 Retry）；限制是 client 憑證不作用、peer 僅在給了 trust 憑證路徑時驗證，不給就不驗證（loopback 測試形狀）） |
+| SSE | **客戶端與伺服器有**（`EventSource` 與 `SseServer`／`SseServerConnection`，`lib/65`：客戶端逐事件增量解析、`retry:` 已解析並攜帶但無自動重連（重連是呼叫者的迴圈）；伺服器一次 `accept()` 一條連線，由呼叫 `send` 的執行緒寫出，要並發串流就由呼叫者每連線自起執行緒 `accept`） |
 | 非同步 channel、`FileChannel`、`Charset` | 非同步 channel **有**（`lib/70`：handler 在 pool 執行緒上跑）；`FileChannel` **有**（定位讀寫、`transferTo`；POSIX 上有真實 advisory locking——`flock` 的 `LOCK_EX`／`LOCK_SH` 整檔鎖（flock 無位元組範圍，`position`／`size` 只記在 `FileLock` 物件上）、`tryLock` 被他行程占用時回 null、`lock()` 等待、同行程對同檔再鎖拋 `OverlappingFileLockException`；Windows 無 flock 兩者皆具名 `IOException` 拒絕）；`Charset` **有**（`java.nio.charset`，六種標準編碼，`lib/63`） | 直接用前兩者；非同步檔案 I/O 自己用 `Thread` 包 `FileChannel` |
 | 執行緒池與同步器 | **有**：`Executors`、`CountDownLatch`、`Semaphore`、`CyclicBarrier`、`ReentrantLock`、`ReentrantReadWriteLock`、`Exchanger`、`Phaser`、`CompletionService`、`TimeUnit`、`ThreadFactory`、`CompletableFuture`（鏈、`allOf`／`anyOf`、`exceptionally`／`handle`、`orTimeout`／`completeOnTimeout`）、`Atomic*`、`AtomicIntegerFieldUpdater`／`AtomicLongFieldUpdater`／`AtomicReferenceFieldUpdater`、`ConcurrentHashMap`、`ForkJoinPool`／`ForkJoinTask`／`RecursiveTask`／`RecursiveAction`（per-worker deque：擁有者取尾、竊取取頭，join 會幫忙跑佇列）；`parallelStream()`／`parallel()` 只有 `forEach`、`count`、`reduce`、`collect`、`toList` 五個終端操作走 common pool（`lib/22`、`t357`），`forEachOrdered` 保持循序，無界來源的 parallel 終端操作拋 `IllegalStateException` |
 
@@ -59,21 +57,19 @@ description: "標準程式庫之外、一個真實程式會撞到的整層能力
 | 指標、trace、profiler | **Profiler 有子集**：`Profiler`（`lib/83`，SIGPROF／setitimer 採樣，預設 5 ms；`TEYRU_PROFILE=1` 或數字（微秒）於啟動時啟動、結束時印到 stderr；`start()`／`stop()`／`dump()` 回 top self frames 與 top caller frames 報告；無 ELF symtab 的平台 sampler 不可用（`start` 後 `isRunning()` 仍 false 由報告說明））。指標與 trace 仍未內建；`-g` 的 DWARF 讓 `perf` 之類的外部工具看得到原始碼行 |
 | 套件生態 | **有**：`teyru.mod` 與 `teyru get`（見[模組](/docs/modules)），取用靠 import path |
 
-## 刻意不做
-
-以下不是待辦，是產品契約的取捨，都保留在本頁：
+## 設計取捨與替代方案
 
 - **Java 序列化（`Serializable`／`ObjectStream`）刻意不做**：那是把 JVM 的類別描述寫進位元組，與原生執行檔的模型不相容；替代是自己的格式（JSON 綁定已經有）或 `DataOutputStream` 的明確格式。
 - **JAR、JDK 類別庫、JNI 具名拒絕**：這是產品契約的取捨（沒有 JVM），不是待辦；原生互通用 C 的 `native` 方法，見[原生互通](/docs/native)。
 - **中央套件索引刻意不做**：沒有一個公開的中央索引站，取用靠 import path。
-- **darwin/* 從未執行**：只到「編譯並連結」——這裡沒有 macOS，**沒有任何一行程式在它上面跑過**。這是本頁唯一「不知道」而不是「沒有」的一格。
 - **stripped 與非 Linux 平台的堆疊追蹤刻意不做**：stripped binary 與非 Linux 平台 trace 為空，不偽造。
 - **閏秒刻意不做，與 Java 一致**：不建模 leap seconds。
 
-## 平台
+## 平台驗證範圍
 
-| 目標 | 現況 |
+| 目標 | 驗證結果 |
 |---|---|
-| linux/amd64 | **完整**：整套測試 |
-| linux/arm64 | **在 qemu 下有整套的結果**（2026-09-17 量的 250 項，0 不符；HEAD 現為 375 支程式） |
-| windows/amd64 | **交叉編譯並在 Wine 下跑**（2026-10-20 量的 318 支，0 不符；HEAD 現為 375 支程式）；碰 TLS 的程式是具名拒絕（mingw-w64 沒有 OpenSSL） |
+| `linux/amd64` | 原生執行完整測試套件。 |
+| `linux/arm64` | 2026-09-17 在 QEMU 下執行，250 項全數通過。 |
+| `windows/amd64` | 2026-10-20 交叉編譯並在 Wine 下驗證 318 支程式：302 支輸出相符、11 支因缺少 OpenSSL 而拒絕建置、5 支跳過。 |
+| `darwin/amd64`、`darwin/arm64` | 已驗證編譯與連結，尚未在 macOS 上執行測試。 |

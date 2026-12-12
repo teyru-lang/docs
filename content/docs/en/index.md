@@ -554,10 +554,7 @@ teyru get example.com/greeting@v0.1.0
 teyru build ./...
 ```
 
-There is no single list of what the standard library is missing: every gap is stated where
-it belongs, in the package row or section about it ([docs/language.md](/en/docs/language)
-§11), and each one is a decision — `MessageDigest` has no SHA-3, `Scanner` reads a `String`
-only, a leap-second file is refused, and a host without tzdata gets a named refusal.
+See [feature support](/en/docs/gaps) for capabilities and deployment requirements. For example, `MessageDigest` supports SHA-3 but not SHAKE. See [the language reference](/en/docs/language) §11 for individual APIs.
 
 For your own native library, declare a `native` method and implement it in C:
 

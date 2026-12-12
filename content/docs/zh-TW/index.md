@@ -502,9 +502,7 @@ teyru get example.com/greeting@v0.1.0
 teyru build ./...
 ```
 
-標準程式庫沒有清單式的一條「少了什麼」：每個缺口都寫在它自己所屬的套件那一列或那一節
-（見 [docs/language.md](/docs/language) §11），而且每條都是決定——`MessageDigest` 沒有
-SHA-3、`Scanner` 只讀 `String`、閏秒被拒絕、沒有 tzdata 的主機上時區是具名拒絕。
+[功能支援一覽](/docs/gaps)列出各功能的適用範圍與部署需求。舉例來說，`MessageDigest` 支援 SHA-3，但不接受 SHAKE。各套件的 API 詳見[語言參考](/docs/language) §11。
 
 需要自己的原生程式庫時，宣告 `native` 方法並用 C 實作：
 
