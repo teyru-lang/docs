@@ -17,7 +17,7 @@ This reference describes Teyru 0.6.2. See `tests/programs/` for language example
 - [10. Exceptions](#10-exceptions)
 - [11. Standard library](#11-standard-library)
 - [12. Differences from Java](#12-differences-from-java)
-- [13. Not yet implemented](#13-not-yet-implemented)
+- [13. Support and known limits](#13-not-yet-implemented)
 
 ---
 
@@ -907,7 +907,7 @@ When you need your own native library, a `native` method can be implemented in C
     one `?` (the JDK's encoder does the same). The locale-sensitive case mappings (`tr`, `az`, `lt`)
     are implemented (`String.toUpperCase(Locale)`/`toLowerCase(Locale)`; see the `java.text` row in §11).
 
-## 13. Not yet implemented
+## 13. Support and known limits [#13-not-yet-implemented]
 
 These are known differences between Teyru 0.6.2 and Java. Compiling some unmodified `.java` sources does not imply JVM library compatibility.
 
